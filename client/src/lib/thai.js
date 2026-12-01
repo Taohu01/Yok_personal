@@ -52,3 +52,49 @@ export function bahtShort(n) {
   if (n >= 1e6) return `฿${(n / 1e6).toLocaleString('th-TH', { maximumFractionDigits: 2 })} ล้าน`;
   return `฿${nf.format(Math.round(n))}`;
 }
+
+// ------------------------------------------------------------------ typed Thai dates
+export const MONTH_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+export const WEEKDAY_SHORT = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+
+/** ISO -> "1/12/2569", the form the date box shows and accepts back */
+export function thaiInputDate(iso) {
+  if (!iso) return '';
+  const d = fromISO(iso);
+  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear() + 543}`;
+}
+
+const monthFromName = (word) => {
+  const w = word.replace(/\./g, '');
+  if (!w) return 0;
+  const i = MONTH_SHORT.findIndex((m) => m.replace(/\./g, '') === w);
+  if (i >= 0) return i + 1;
+  const j = MONTH_FULL.findIndex((m) => m.startsWith(w));
+  return j >= 0 ? j + 1 : 0;
+};
+
+/**
+ * A date as typed: "1/12/69", "1-12-2569", "1.12.2026", "1 ธ.ค. 69", "1 ธันวาคม 2569", "1/12" (this year).
+ * Two-digit and 25xx years are พ.ศ.; 19xx/20xx are ค.ศ. Returns ISO, '' for empty, or null if it is not a real date.
+ */
+export function parseThaiDate(text, today = new Date()) {
+  const s = String(text ?? '').trim();
+  if (!s) return '';
+  let d, m, y;
+  const named = s.match(/^(\d{1,2})\s*([ก-๙.]+)\s*(\d{2,4})?$/);
+  const numeric = s.match(/^(\d{1,2})\s*[/.\-\s]\s*(\d{1,2})(?:\s*[/.\-\s]\s*(\d{2,4}))?$/);
+  if (named) [, d, m, y] = [null, named[1], monthFromName(named[2]), named[3]];
+  else if (numeric) [, d, m, y] = [null, numeric[1], numeric[2], numeric[3]];
+  else return null;
+  d = Number(d);
+  m = Number(m);
+  if (y === undefined) y = today.getFullYear();
+  else {
+    y = Number(y);
+    if (y < 100) y += 2500; // "69" -> 2569
+    if (y > 2400) y -= 543; // พ.ศ. -> ค.ศ.
+  }
+  const date = new Date(y, m - 1, d);
+  if (!m || date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return null;
+  return todayISO(date);
+}

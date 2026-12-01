@@ -24,6 +24,7 @@ import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { num, thaiShort, todayISO } from '../lib/thai.js';
 import { PageHeader, SearchBox, Segmented, Strip } from '../components/ui.jsx';
+import { ThaiDateInput } from '../components/ThaiDate.jsx';
 
 const STATE = {
   new: { label: 'ยังไม่ได้ดู', cls: 'bg-wash-deep text-mute' },
@@ -532,23 +533,9 @@ export default function TrackingPage() {
         <div role="group" aria-label="ค้นหาตามวันที่ส่ง" className="flex flex-wrap items-center gap-2 text-sm">
           <CalendarDays size={17} className="text-on-page-mute" />
           <span className="font-semibold text-on-page-mute">ส่งวันที่</span>
-          <input
-            type="date"
-            value={from}
-            max={to || undefined}
-            onChange={(e) => setFrom(e.target.value)}
-            aria-label="ส่งตั้งแต่วันที่"
-            className="field w-auto py-1 text-[14px]"
-          />
+          <ThaiDateInput value={from} max={to || undefined} onChange={setFrom} label="วันที่เริ่ม" />
           <span className="text-on-page-mute">ถึง</span>
-          <input
-            type="date"
-            value={to}
-            min={from || undefined}
-            onChange={(e) => setTo(e.target.value)}
-            aria-label="ส่งถึงวันที่"
-            className="field w-auto py-1 text-[14px]"
-          />
+          <ThaiDateInput value={to} min={from || undefined} onChange={setTo} label="วันที่สุดท้าย" />
           <button type="button" className="btn btn-ghost min-h-8 px-2 py-1 text-[13px]" onClick={() => pickDay(todayISO())}>
             วันนี้
           </button>
