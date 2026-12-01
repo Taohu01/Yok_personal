@@ -342,7 +342,7 @@ export default function TrackingPage() {
   const [busy, setBusy] = useState('');
   const [q, setQ] = useState('');
   const [show, setShow] = useState('active');
-  // looking back: send-outs by the day they went out (from..to, either may be empty)
+  // looking back: send-outs by the day they went out. `from` alone = that one day; `to` stretches it to a range
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const byDate = !!(from || to);
@@ -397,7 +397,8 @@ export default function TrackingPage() {
         if (byDate) {
           // every status counts when looking back by date
           const day = s.created_at.slice(0, 10);
-          if ((from && day < from) || (to && day > to)) return false;
+          const end = to || from;
+          if ((from && day < from) || (end && day > end)) return false;
         } else {
           if (show === 'active' && s.state === 'delivered') return false;
           if (show === 'done' && s.state !== 'delivered') return false;
@@ -415,8 +416,9 @@ export default function TrackingPage() {
     }),
     [shipments],
   );
-  const dateLabel = from && to ? (from === to ? thaiShort(from) : `${thaiShort(from)} – ${thaiShort(to)}`) : from ? `ตั้งแต่ ${thaiShort(from)}` : to ? `ถึง ${thaiShort(to)}` : '';
-  const pickDay = (iso) => (setFrom(iso), setTo(iso));
+  const dateLabel = from ? (to && to !== from ? `${thaiShort(from)} – ${thaiShort(to)}` : thaiShort(from)) : to ? `ถึง ${thaiShort(to)}` : '';
+  // a new day replaces whatever was picked before, range included
+  const pickDay = (iso) => (setFrom(iso), setTo(''));
   const yesterday = () => {
     const d = new Date();
     d.setDate(d.getDate() - 1);
@@ -533,9 +535,9 @@ export default function TrackingPage() {
         <div role="group" aria-label="ค้นหาตามวันที่ส่ง" className="flex flex-wrap items-center gap-2 text-sm">
           <CalendarDays size={17} className="text-on-page-mute" />
           <span className="font-semibold text-on-page-mute">ส่งวันที่</span>
-          <ThaiDateInput value={from} max={to || undefined} onChange={setFrom} label="วันที่เริ่ม" />
+          <ThaiDateInput value={from} onChange={pickDay} label="วันที่ส่ง" />
           <span className="text-on-page-mute">ถึง</span>
-          <ThaiDateInput value={to} min={from || undefined} onChange={setTo} label="วันที่สุดท้าย" />
+          <ThaiDateInput value={to} min={from || undefined} onChange={setTo} label="วันที่สุดท้าย (ถ้าดูเป็นช่วง)" placeholder="ไม่ใส่ก็ได้" />
           <button type="button" className="btn btn-ghost min-h-8 px-2 py-1 text-[13px]" onClick={() => pickDay(todayISO())}>
             วันนี้
           </button>
