@@ -73,3 +73,20 @@ test('real transfer invoice PDF (on this machine only)', async (t) => {
   assert.deepEqual([v.invNo, v.invDate, v.invTime, v.customerNo, v.customerName, v.salesman, v.refNo, v.items.length], expected);
   assert.ok(v.items.every((i) => i.sku && /^\d{15}$/.test(i.imei)));
 });
+
+test('a note can stand in for tracking numbers', () => {
+  saveInvoices([inv('INV-N1', 'B03', 'สาขารับเอง', '350000000000011'), inv('INV-N2', 'B03', 'สาขารับเอง', '350000000000012')], 'n.pdf');
+  assert.throws(() => ship({ customer_no: 'B03', customer_name: 'สาขารับเอง', trackings: '', note: '   ' }), /ใส่เลขพัสดุหรือหมายเหตุก่อน/);
+
+  const id = ship({ customer_no: 'B03', customer_name: 'สาขารับเอง', note: '  สาขามารับเอง\nที่ออฟฟิศ ' });
+  let s = view().shipments.find((x) => x.id === id);
+  assert.ok(!view().pending.some((g) => g.customer_no === 'B03'), 'the invoices left the waiting list');
+  assert.equal(s.invoices.length, 2);
+  assert.equal(s.note, 'สาขามารับเอง ที่ออฟฟิศ');
+  assert.deepEqual([s.parcels.length, s.state], [0, 'note']);
+
+  // a number added later is tracked as usual; the note stays beside it
+  addParcels(id, '800000000077');
+  s = view().shipments.find((x) => x.id === id);
+  assert.deepEqual([s.note, s.state], ['สาขามารับเอง ที่ออฟฟิศ', 'moving']);
+});

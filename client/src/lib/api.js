@@ -72,6 +72,7 @@ export const api = {
   ship: (body) => request('/api/tracking/ship', { method: 'POST', body: JSON.stringify(body) }),
   addTrackParcels: (id, trackings) => request(`/api/tracking/shipments/${id}/parcels`, { method: 'POST', body: JSON.stringify({ trackings }) }),
   deleteTrackParcel: (id) => request(`/api/tracking/parcels/${id}`, { method: 'DELETE' }),
+  setShipmentNote: (id, note) => request(`/api/tracking/shipments/${id}`, { method: 'PATCH', body: JSON.stringify({ note }) }),
   unship: (id) => request(`/api/tracking/shipments/${id}/unship`, { method: 'POST' }),
   setParcelState: (id, state) => request(`/api/tracking/parcels/${id}`, { method: 'PATCH', body: JSON.stringify({ state }) }),
   setShipmentState: (id, state) => request(`/api/tracking/shipments/${id}/state`, { method: 'POST', body: JSON.stringify({ state }) }),

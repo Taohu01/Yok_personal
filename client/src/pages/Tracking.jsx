@@ -10,6 +10,8 @@ import {
   FileUp,
   LoaderCircle,
   MousePointerClick,
+  NotebookPen,
+  Pencil,
   ScanBarcode,
   Search,
   Trash2,
@@ -25,6 +27,7 @@ import { PageHeader, SearchBox, Segmented, Strip } from '../components/ui.jsx';
 const STATE = {
   new: { label: 'ยังไม่ได้ดู', cls: 'bg-wash-deep text-mute' },
   none: { label: 'ยังไม่มีเลขพัสดุ', cls: 'bg-wash-deep text-mute' },
+  note: { label: 'ไม่มีเลขพัสดุ · มีหมายเหตุ', cls: 'bg-gold-soft text-ink' },
   moving: { label: 'กำลังส่ง', cls: 'bg-cover/10 text-cover-deep' },
   delivered: { label: 'ถึงแล้ว', cls: 'bg-ok-soft text-ok' },
   problem: { label: 'มีปัญหา', cls: 'bg-danger-soft text-danger' },
@@ -188,8 +191,8 @@ function ConfirmButton({ label, confirmLabel, icon: Icon, onConfirm, title }) {
 }
 
 // ------------------------------------------------------------------ tracking entry
-function TrackingInput({ onSubmit, placeholder, compact }) {
-  const [value, setValue] = useState('');
+function TrackingInput({ onSubmit, placeholder, compact, note, submitLabel, initial = '', onCancel }) {
+  const [value, setValue] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   return (
@@ -197,7 +200,7 @@ function TrackingInput({ onSubmit, placeholder, compact }) {
       className={compact ? 'flex flex-wrap items-center gap-2' : 'flex w-full flex-wrap items-center gap-2 sm:w-auto'}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!value.trim() || busy) return;
+        if ((!value.trim() && !onCancel) || busy) return;
         setBusy(true);
         setError('');
         try {
@@ -211,23 +214,99 @@ function TrackingInput({ onSubmit, placeholder, compact }) {
       }}
     >
       <span className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
-        <ScanBarcode size={16} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />
+        {note ? (
+          <NotebookPen size={16} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />
+        ) : (
+          <ScanBarcode size={16} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />
+        )}
         <input
           value={value}
           onChange={(e) => (setValue(e.target.value), setError(''))}
+          onKeyDown={(e) => e.key === 'Escape' && onCancel?.()}
           placeholder={placeholder}
           aria-label={placeholder}
           aria-invalid={!!error}
-          className="field num py-1.5 pl-8 text-[14px] placeholder:font-normal"
+          maxLength={note ? 300 : undefined}
+          autoFocus={!!onCancel}
+          className={['field py-1.5 pl-8 text-[14px] placeholder:font-normal', note ? '' : 'num'].join(' ')}
           disabled={busy}
         />
       </span>
-      <button type="submit" className={compact ? 'btn btn-outline min-h-9 py-1 text-[14px]' : 'btn btn-primary min-h-9 py-1 text-[14px]'} disabled={busy || !value.trim()}>
+      <button
+        type="submit"
+        className={compact ? 'btn btn-outline min-h-9 py-1 text-[14px]' : 'btn btn-primary min-h-9 py-1 text-[14px]'}
+        disabled={busy || (!value.trim() && !onCancel)}
+      >
         {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Check size={16} />}
-        {compact ? 'เพิ่ม' : 'บันทึกเลขพัสดุ'}
+        {submitLabel || (compact ? 'เพิ่ม' : 'บันทึกเลขพัสดุ')}
       </button>
+      {onCancel && (
+        <button type="button" className="btn btn-ghost min-h-9 px-2 py-1 text-[14px]" onClick={onCancel} disabled={busy}>
+          ยกเลิก
+        </button>
+      )}
       {error && <p role="alert" className="basis-full text-[13px] text-danger">{error}</p>}
     </form>
+  );
+}
+
+/** Next to a waiting customer: tracking numbers, or a note when the invoices went without one. */
+function ShipEntry({ onShip }) {
+  const [kind, setKind] = useState('tracking');
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+      <Segmented
+        label="บันทึกเป็น"
+        size="sm"
+        value={kind}
+        onChange={setKind}
+        options={[
+          { value: 'tracking', label: 'เลขพัสดุ', icon: ScanBarcode },
+          { value: 'note', label: 'หมายเหตุ', icon: NotebookPen },
+        ]}
+      />
+      {kind === 'tracking' ? (
+        <TrackingInput key="tracking" placeholder="เลขพัสดุ J&T (ยิงหลายเลขได้)" onSubmit={(value) => onShip({ trackings: value })} />
+      ) : (
+        <TrackingInput key="note" note placeholder="เช่น ส่งเอง, สาขามารับเอง" submitLabel="บันทึกหมายเหตุ" onSubmit={(value) => onShip({ note: value })} />
+      )}
+    </div>
+  );
+}
+
+/** A send-out's note: shown under its header, editable in place. */
+function NoteLine({ note, onSave }) {
+  const [editing, setEditing] = useState(false);
+  if (editing)
+    return (
+      <TrackingInput
+        compact
+        note
+        initial={note}
+        placeholder="หมายเหตุ (เว้นว่างเพื่อลบ)"
+        submitLabel="บันทึก"
+        onCancel={() => setEditing(false)}
+        onSubmit={async (value) => {
+          await onSave(value);
+          setEditing(false);
+        }}
+      />
+    );
+  return note ? (
+    <p className="flex items-start gap-2 rounded-lg border border-gold/50 bg-gold-soft/40 px-3 py-2 text-[14px]">
+      <NotebookPen size={16} className="mt-0.5 shrink-0 text-mute" />
+      <span className="min-w-0 flex-1 wrap-break-word">
+        <span className="text-mute">หมายเหตุ</span> {note}
+      </span>
+      <button type="button" className="rounded p-1 text-faint hover:bg-wash hover:text-ink" onClick={() => setEditing(true)} aria-label="แก้หมายเหตุ">
+        <Pencil size={14} />
+      </button>
+    </p>
+  ) : (
+    <button type="button" className="btn btn-ghost min-h-8 justify-self-start px-2 py-1 text-[13px]" onClick={() => setEditing(true)}>
+      <NotebookPen size={15} />
+      เพิ่มหมายเหตุ
+    </button>
   );
 }
 
@@ -308,10 +387,12 @@ export default function TrackingPage() {
   const shipments = useMemo(
     () =>
       (data?.shipments || []).filter((s) => {
-        if (show === 'active' && s.state === 'delivered') return false;
-        if (show === 'done' && s.state !== 'delivered') return false;
+        // a send-out with only a note has nothing left to follow, so it sits with the finished ones
+        const done = s.state === 'delivered' || s.state === 'note';
+        if (show === 'active' && done) return false;
+        if (show === 'done' && !done) return false;
         if (!needle) return true;
-        return s.parcels.some((p) => p.tracking.toLowerCase().includes(needle)) || s.invoices.some(invoiceMatch);
+        return s.parcels.some((p) => p.tracking.toLowerCase().includes(needle)) || s.note.toLowerCase().includes(needle) || s.invoices.some(invoiceMatch);
       }),
     [data, show, needle, invoiceMatch],
   );
@@ -323,6 +404,7 @@ export default function TrackingPage() {
       waitingCust: (data?.pending || []).length,
       moving: s.filter((x) => x.state === 'moving' || x.state === 'none').length,
       delivered: s.filter((x) => x.state === 'delivered').length,
+      noted: s.filter((x) => x.state === 'note').length,
       problem: s.filter((x) => x.state === 'problem').length,
       notLooked: s.flatMap((x) => x.parcels).filter((p) => p.state === 'new' || p.state === 'none').length,
     };
@@ -417,7 +499,7 @@ export default function TrackingPage() {
           onChange={setShow}
           options={[
             { value: 'active', label: 'ยังไม่ถึง', count: counts.moving + counts.problem },
-            { value: 'done', label: 'ถึงแล้ว', count: counts.delivered },
+            { value: 'done', label: 'ถึงแล้ว / หมายเหตุ', count: counts.delivered + counts.noted },
             { value: 'all', label: 'ทั้งหมด' },
           ]}
         />
@@ -448,6 +530,7 @@ export default function TrackingPage() {
                   {num(counts.waitingCust)} สาขา · {num(counts.waitingInv)} ใบ
                 </span>
               </h2>
+              <p className="-mt-1 mb-3 text-sm text-on-page-mute">ใบที่ไม่มีเลขพัสดุ เช่น ส่งเองหรือสาขามารับเอง ให้เลือก "หมายเหตุ" แล้วพิมพ์ข้อความแทน</p>
               <div className="grid gap-4">
                 {pending.map((g) => (
                   <article key={g.key} className="leaf overflow-hidden">
@@ -459,10 +542,12 @@ export default function TrackingPage() {
                           {num(g.invoices.length)} ใบ · {num(g.qty)} ชิ้น
                         </span>
                       </div>
-                      <TrackingInput
-                        placeholder="เลขพัสดุ J&T (ยิงหลายเลขได้)"
-                        onSubmit={(value) =>
-                          act(() => api.ship({ customer_no: g.customer_no, customer_name: g.customer_name, trackings: value }), `บันทึกเลขพัสดุของ ${g.customer_name} แล้ว ${g.invoices.length} ใบ`)
+                      <ShipEntry
+                        onShip={(body) =>
+                          act(
+                            () => api.ship({ customer_no: g.customer_no, customer_name: g.customer_name, ...body }),
+                            `บันทึก${body.note ? 'หมายเหตุ' : 'เลขพัสดุ'}ของ ${g.customer_name} แล้ว ${g.invoices.length} ใบ`,
+                          )
                         }
                       />
                     </header>
@@ -486,7 +571,7 @@ export default function TrackingPage() {
           <section aria-label="รอบส่ง">
             <h2 className="mb-3 font-stamp text-[18px] font-bold text-cover-deep">รอบส่ง</h2>
             {shipments.length === 0 ? (
-              <p className="leaf px-5 py-6 text-mute">{needle ? 'ไม่มีรอบส่งที่ตรงกับคำค้น' : show === 'done' ? 'ยังไม่มีรอบส่งที่ถึงแล้ว' : 'ไม่มีรอบส่งที่กำลังส่ง'}</p>
+              <p className="leaf px-5 py-6 text-mute">{needle ? 'ไม่มีรอบส่งที่ตรงกับคำค้น' : show === 'done' ? 'ยังไม่มีรอบส่งที่ถึงแล้วหรือมีหมายเหตุ' : 'ไม่มีรอบส่งที่กำลังส่ง'}</p>
             ) : (
               <div className="grid gap-4">
                 {shipments.map((s) => (
@@ -524,6 +609,7 @@ export default function TrackingPage() {
                       />
                     </header>
                     <div className="grid gap-2 border-b border-seam-soft px-4 py-3">
+                      <NoteLine note={s.note} onSave={(note) => act(() => api.setShipmentNote(s.id, note), note.trim() ? 'บันทึกหมายเหตุแล้ว' : 'ลบหมายเหตุแล้ว')} />
                       {s.parcels.length > 0 && (
                         <ul className="grid gap-2">
                           {s.parcels.map((p) => (
@@ -536,7 +622,7 @@ export default function TrackingPage() {
                           ))}
                         </ul>
                       )}
-                      <TrackingInput compact placeholder="เพิ่มเลขพัสดุ (กล่องถัดไป)" onSubmit={(value) => act(() => api.addTrackParcels(s.id, value), 'เพิ่มเลขพัสดุแล้ว')} />
+                      <TrackingInput compact placeholder={s.parcels.length ? 'เพิ่มเลขพัสดุ (กล่องถัดไป)' : 'เพิ่มเลขพัสดุ'} onSubmit={(value) => act(() => api.addTrackParcels(s.id, value), 'เพิ่มเลขพัสดุแล้ว')} />
                     </div>
                     <ul>
                       {s.invoices.filter(invoiceMatch).map((v) => (
