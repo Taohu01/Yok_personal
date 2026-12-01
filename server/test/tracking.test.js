@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const dir = mkdtempSync(join(tmpdir(), 'yok-track-'));
 process.env.YOK_DB = ':memory:';
 process.env.YOK_FILES = join(dir, 'files');
-const { saveInvoices, ship, addParcels, setState, view, splitTrackings } = await import('../tracking.js');
+const { saveInvoices, ship, addParcels, setState, setShipmentState, view, splitTrackings } = await import('../tracking.js');
 const { parseInvoicePdf } = await import('../parse/invoice.js');
 
 test.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -83,7 +83,15 @@ test('a note can stand in for tracking numbers', () => {
   assert.ok(!view().pending.some((g) => g.customer_no === 'B03'), 'the invoices left the waiting list');
   assert.equal(s.invoices.length, 2);
   assert.equal(s.note, 'สาขามารับเอง ที่ออฟฟิศ');
-  assert.deepEqual([s.parcels.length, s.state], [0, 'note']);
+  assert.deepEqual([s.parcels.length, s.state], [0, 'moving'], 'a note-only send-out starts as on its way');
+
+  // its status is ticked by hand on the send-out itself
+  assert.equal(setShipmentState(id, 'delivered'), 1);
+  assert.equal(view().shipments.find((x) => x.id === id).state, 'delivered');
+  setShipmentState(id, 'problem');
+  assert.equal(view().shipments.find((x) => x.id === id).state, 'problem');
+  assert.throws(() => setShipmentState(id, 'new'), /สถานะไม่ถูกต้อง/);
+  assert.equal(setShipmentState(999999, 'delivered'), 0);
 
   // a number added later is tracked as usual; the note stays beside it
   addParcels(id, '800000000077');

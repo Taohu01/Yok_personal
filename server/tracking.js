@@ -80,8 +80,8 @@ export function view() {
     .map((s) => {
       const ps = parcels.get(s.id) || [];
       const invs = withItems.filter((v) => v.shipment_id === s.id);
-      // no numbers: 'note' when a note stands in for them (nothing to track), else still 'none'
-      const state = !ps.length ? (s.note ? 'note' : 'none') : ps.every((p) => p.state === 'delivered') ? 'delivered' : ps.some((p) => p.state === 'problem' || p.state === 'returned') ? 'problem' : 'moving';
+      // no numbers: when a note stands in for them, the status is set by hand on the send-out itself
+      const state = !ps.length ? (s.note ? (STATES.includes(s.state) && s.state !== 'new' ? s.state : 'moving') : 'none') : ps.every((p) => p.state === 'delivered') ? 'delivered' : ps.some((p) => p.state === 'problem' || p.state === 'returned') ? 'problem' : 'moving';
       return { ...s, parcels: ps, invoices: invs, qty: invs.reduce((n, v) => n + v.qty, 0), state };
     });
   return { pending, shipments };
@@ -161,6 +161,16 @@ export function setState(ids, state) {
   if (!list.length) return 0;
   const upd = db.prepare("UPDATE track_parcels SET state = ?, error = '', checked_at = datetime('now','localtime') WHERE id = ?");
   return tx(() => list.reduce((n, id) => n + Number(upd.run(state, id).changes), 0));
+}
+
+/** Status of a send-out that has a note instead of tracking numbers. Returns 1 if it was found. */
+export function setShipmentState(id, state) {
+  if (!STATES.includes(state) || state === 'new') {
+    const e = new Error('สถานะไม่ถูกต้อง');
+    e.status = 400;
+    throw e;
+  }
+  return Number(db.prepare('UPDATE track_shipments SET state = ? WHERE id = ?').run(state, Number(id)).changes);
 }
 
 // ---------------------------------------------------------------- routes
@@ -254,11 +264,12 @@ export function trackingRoutes(app, upload) {
     res.json(view());
   }));
 
-  /** Same status for every parcel of a send-out (e.g. all delivered). */
+  /** Same status for every parcel of a send-out (e.g. all delivered); a send-out with only a note keeps its own. */
   app.post('/api/tracking/shipments/:id/state', safe(async (req, res) => {
-    const ids = db.prepare('SELECT id FROM track_parcels WHERE shipment_id = ?').all(Number(req.params.id)).map((p) => p.id);
-    if (!ids.length) return fail(res, 404, 'รอบส่งนี้ยังไม่มีเลขพัสดุ');
-    setState(ids, req.body?.state);
+    const id = Number(req.params.id);
+    const ids = db.prepare('SELECT id FROM track_parcels WHERE shipment_id = ?').all(id).map((p) => p.id);
+    if (ids.length) setState(ids, req.body?.state);
+    else if (!setShipmentState(id, req.body?.state)) return fail(res, 404, 'ไม่พบรอบส่งนี้');
     res.json(view());
   }));
 }

@@ -176,6 +176,9 @@ db.exec(`
 // columns added after the first release
 const importCols = db.prepare('PRAGMA table_info(imports)').all().map((c) => c.name);
 if (!importCols.includes('imei_file')) db.exec("ALTER TABLE imports ADD COLUMN imei_file TEXT NOT NULL DEFAULT ''");
+// status set by hand for a send-out that has a note but no tracking numbers ('' = กำลังส่ง)
+const shipmentCols = db.prepare('PRAGMA table_info(track_shipments)').all().map((c) => c.name);
+if (!shipmentCols.includes('state')) db.exec("ALTER TABLE track_shipments ADD COLUMN state TEXT NOT NULL DEFAULT ''");
 
 /** Uploaded receipts and slips live here (data/ is not in git). */
 export const filesDir = process.env.YOK_FILES || join(dbPath === ':memory:' ? join(root, 'data') : dirname(dbPath), 'files');

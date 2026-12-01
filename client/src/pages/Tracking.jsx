@@ -27,7 +27,6 @@ import { PageHeader, SearchBox, Segmented, Strip } from '../components/ui.jsx';
 const STATE = {
   new: { label: 'ยังไม่ได้ดู', cls: 'bg-wash-deep text-mute' },
   none: { label: 'ยังไม่มีเลขพัสดุ', cls: 'bg-wash-deep text-mute' },
-  note: { label: 'ไม่มีเลขพัสดุ · มีหมายเหตุ', cls: 'bg-gold-soft text-ink' },
   moving: { label: 'กำลังส่ง', cls: 'bg-cover/10 text-cover-deep' },
   delivered: { label: 'ถึงแล้ว', cls: 'bg-ok-soft text-ok' },
   problem: { label: 'มีปัญหา', cls: 'bg-danger-soft text-danger' },
@@ -69,10 +68,12 @@ function JtLinks({ codes, label, primary }) {
 }
 
 const PICK = ['new', 'moving', 'delivered', 'problem', 'returned'];
+// a send-out with only a note: nothing to look up on J&T, so no "not looked at yet"
+const NOTE_PICK = PICK.filter((k) => k !== 'new');
 
 /** Status picker that looks like the badge. */
-function StatePick({ value, onChange, label }) {
-  const v = PICK.includes(value) ? value : 'new';
+function StatePick({ value, onChange, label, options = PICK }) {
+  const v = options.includes(value) ? value : options[0];
   const [busy, setBusy] = useState(false);
   return (
     <select
@@ -91,7 +92,7 @@ function StatePick({ value, onChange, label }) {
       }}
       className={['cursor-pointer rounded-full border-0 py-0.5 pr-7 pl-2.5 text-[13px] font-semibold', STATE[v].cls].join(' ')}
     >
-      {PICK.map((k) => (
+      {options.map((k) => (
         <option key={k} value={k}>
           {STATE[k].label}
         </option>
@@ -387,10 +388,8 @@ export default function TrackingPage() {
   const shipments = useMemo(
     () =>
       (data?.shipments || []).filter((s) => {
-        // a send-out with only a note has nothing left to follow, so it sits with the finished ones
-        const done = s.state === 'delivered' || s.state === 'note';
-        if (show === 'active' && done) return false;
-        if (show === 'done' && !done) return false;
+        if (show === 'active' && s.state === 'delivered') return false;
+        if (show === 'done' && s.state !== 'delivered') return false;
         if (!needle) return true;
         return s.parcels.some((p) => p.tracking.toLowerCase().includes(needle)) || s.note.toLowerCase().includes(needle) || s.invoices.some(invoiceMatch);
       }),
@@ -404,7 +403,6 @@ export default function TrackingPage() {
       waitingCust: (data?.pending || []).length,
       moving: s.filter((x) => x.state === 'moving' || x.state === 'none').length,
       delivered: s.filter((x) => x.state === 'delivered').length,
-      noted: s.filter((x) => x.state === 'note').length,
       problem: s.filter((x) => x.state === 'problem').length,
       notLooked: s.flatMap((x) => x.parcels).filter((p) => p.state === 'new' || p.state === 'none').length,
     };
@@ -499,7 +497,7 @@ export default function TrackingPage() {
           onChange={setShow}
           options={[
             { value: 'active', label: 'ยังไม่ถึง', count: counts.moving + counts.problem },
-            { value: 'done', label: 'ถึงแล้ว / หมายเหตุ', count: counts.delivered + counts.noted },
+            { value: 'done', label: 'ถึงแล้ว', count: counts.delivered },
             { value: 'all', label: 'ทั้งหมด' },
           ]}
         />
@@ -571,7 +569,7 @@ export default function TrackingPage() {
           <section aria-label="รอบส่ง">
             <h2 className="mb-3 font-stamp text-[18px] font-bold text-cover-deep">รอบส่ง</h2>
             {shipments.length === 0 ? (
-              <p className="leaf px-5 py-6 text-mute">{needle ? 'ไม่มีรอบส่งที่ตรงกับคำค้น' : show === 'done' ? 'ยังไม่มีรอบส่งที่ถึงแล้วหรือมีหมายเหตุ' : 'ไม่มีรอบส่งที่กำลังส่ง'}</p>
+              <p className="leaf px-5 py-6 text-mute">{needle ? 'ไม่มีรอบส่งที่ตรงกับคำค้น' : show === 'done' ? 'ยังไม่มีรอบส่งที่ถึงแล้ว' : 'ไม่มีรอบส่งที่กำลังส่ง'}</p>
             ) : (
               <div className="grid gap-4">
                 {shipments.map((s) => (
@@ -580,7 +578,16 @@ export default function TrackingPage() {
                       <div className="min-w-0 flex-1">
                         <h3 className="flex flex-wrap items-center gap-2 text-[18px] leading-tight font-bold">
                           {s.customer_name || 'ไม่ระบุสาขา'}
-                          <Badge state={s.state} />
+                          {!s.parcels.length && s.note ? (
+                            <StatePick
+                              value={s.state}
+                              options={NOTE_PICK}
+                              label={`สถานะรอบส่งของ ${s.customer_name}`}
+                              onChange={(state) => act(() => api.setShipmentState(s.id, state))}
+                            />
+                          ) : (
+                            <Badge state={s.state} />
+                          )}
                         </h3>
                         <span className="num text-sm text-mute">
                           {s.customer_no && <span className="mr-2 rounded bg-wash px-1.5 font-semibold text-cover-deep">{s.customer_no}</span>}
@@ -589,14 +596,14 @@ export default function TrackingPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <JtLinks codes={s.parcels.map((p) => p.tracking)} label="ดูใน J&T" />
-                        {s.parcels.length > 0 && s.state !== 'delivered' && (
+                        {(s.parcels.length > 0 || s.note) && s.state !== 'delivered' && (
                           <button
                             type="button"
                             className="btn btn-outline min-h-9 border-ok/40 py-1 text-[14px] text-ok"
-                            onClick={() => act(() => api.setShipmentState(s.id, 'delivered'), `${s.customer_name} ถึงครบแล้ว`).catch(() => {})}
+                            onClick={() => act(() => api.setShipmentState(s.id, 'delivered'), `${s.customer_name} ถึงแล้ว`).catch(() => {})}
                           >
                             <CheckCheck size={16} />
-                            ถึงครบแล้ว
+                            {s.parcels.length ? 'ถึงครบแล้ว' : 'ถึงแล้ว'}
                           </button>
                         )}
                       </div>
