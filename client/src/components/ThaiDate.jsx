@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
-import { MONTH_FULL, WEEKDAY_SHORT, fromISO, parseThaiDate, thaiInputDate, todayISO } from '../lib/thai.js';
+import { MONTH_FULL, WEEKDAY_SHORT, autoSlash, fromISO, parseThaiDate, thaiInputDate, todayISO } from '../lib/thai.js';
 
 /** Days shown for a month: blanks before the 1st so it lands on its weekday (Sunday first). */
 function monthDays(year, month) {
@@ -15,7 +15,7 @@ function Calendar({ value, min, max, onPick }) {
   const today = todayISO();
   const step = (n) => setView(({ y, m }) => ({ y: y + Math.floor((m + n) / 12), m: (((m + n) % 12) + 12) % 12 }));
   return (
-    <div className="w-[17.5rem] p-3">
+    <div className="w-70 p-3">
       <div className="mb-2 flex items-center justify-between">
         <button type="button" className="rounded p-1.5 text-mute hover:bg-wash hover:text-ink" onClick={() => step(-1)} aria-label="เดือนก่อน">
           <ChevronLeft size={18} />
@@ -106,8 +106,7 @@ export function ThaiDateInput({ value, onChange, label, min, max, placeholder = 
     <span ref={box} className="relative inline-flex" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       <input
         value={text}
-        onChange={(e) => (setText(e.target.value), setBad(false))}
-        onBlur={commit}
+        onChange={(e) => (setText(autoSlash(text, e.target.value)), setBad(false))}        onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), commit())}
         placeholder={placeholder}
         aria-label={label}

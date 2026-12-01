@@ -82,9 +82,12 @@ export function parseThaiDate(text, today = new Date()) {
   if (!s) return '';
   let d, m, y;
   const named = s.match(/^(\d{1,2})\s*([ก-๙.]+)\s*(\d{2,4})?$/);
+  // digits only, as when the slashes were left out: 01122569 / 011269
+  const packed = s.match(/^(\d{2})(\d{2})(\d{2}|\d{4})$/);
   const numeric = s.match(/^(\d{1,2})\s*[/.\-\s]\s*(\d{1,2})(?:\s*[/.\-\s]\s*(\d{2,4}))?$/);
   if (named) [, d, m, y] = [null, named[1], monthFromName(named[2]), named[3]];
   else if (numeric) [, d, m, y] = [null, numeric[1], numeric[2], numeric[3]];
+  else if (packed) [, d, m, y] = [null, packed[1], packed[2], packed[3]];
   else return null;
   d = Number(d);
   m = Number(m);
@@ -97,4 +100,15 @@ export function parseThaiDate(text, today = new Date()) {
   const date = new Date(y, m - 1, d);
   if (!m || date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return null;
   return todayISO(date);
+}
+
+/**
+ * While typing digits into the date box: "01" -> "01/", "01/12" -> "01/12/". Only when adding
+ * characters (deleting a "/" leaves it gone), and a "/" typed right after an automatic one is dropped.
+ */
+export function autoSlash(prev, next) {
+  if (next.length <= prev.length) return next;
+  if (/\/\/$/.test(next) && prev.endsWith('/')) return prev;
+  if (/^\d{2}$/.test(next) || /^\d{1,2}\/\d{2}$/.test(next)) return `${next}/`;
+  return next;
 }

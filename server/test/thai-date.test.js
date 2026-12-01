@@ -1,7 +1,7 @@
 // The date box on ติดตามสินค้า: dates typed in Thai, years in พ.ศ. or ค.ศ.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseThaiDate, thaiInputDate } from '../../client/src/lib/thai.js';
+import { autoSlash, parseThaiDate, thaiInputDate } from '../../client/src/lib/thai.js';
 
 const today = new Date(2026, 11, 1); // 1 ธ.ค. 2569
 
@@ -21,4 +21,23 @@ test('shown back in the box as d/m/พ.ศ.', () => {
   assert.equal(thaiInputDate('2026-12-01'), '1/12/2569');
   assert.equal(parseThaiDate(thaiInputDate('2026-01-09'), today), '2026-01-09');
   assert.equal(thaiInputDate(''), '');
+});
+
+test('slashes appear by themselves while typing digits', () => {
+  // type 0 1 1 2 2 5 6 9 one key at a time
+  let box = '';
+  for (const key of '01122569') box = autoSlash(box, box + key);
+  assert.equal(box, '01/12/2569');
+  assert.equal(parseThaiDate(box, today), '2026-12-01');
+
+  assert.equal(autoSlash('1/', '1/12'), '1/12/', 'one-digit day typed with its own slash');
+  assert.equal(autoSlash('01/', '01//'), '01/', 'a "/" typed after the automatic one is dropped');
+  assert.equal(autoSlash('01/', '01'), '01', 'deleting the slash leaves it deleted');
+  assert.equal(autoSlash('1', '1 '), '1 ', 'Thai month names still typed as before');
+  assert.equal(autoSlash('01/12/256', '01/12/2569'), '01/12/2569');
+});
+
+test('digits only, slashes left out', () => {
+  assert.equal(parseThaiDate('01122569', today), '2026-12-01');
+  assert.equal(parseThaiDate('011269', today), '2026-12-01');
 });
