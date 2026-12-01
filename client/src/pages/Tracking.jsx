@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  CalendarDays,
   CheckCheck,
   ChevronRight,
   CircleAlert,
@@ -340,6 +341,10 @@ export default function TrackingPage() {
   const [busy, setBusy] = useState('');
   const [q, setQ] = useState('');
   const [show, setShow] = useState('active');
+  // looking back: send-outs by the day they went out (from..to, either may be empty)
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const byDate = !!(from || to);
   const [dragging, setDragging] = useState(false);
   const input = useRef();
 
@@ -388,13 +393,34 @@ export default function TrackingPage() {
   const shipments = useMemo(
     () =>
       (data?.shipments || []).filter((s) => {
-        if (show === 'active' && s.state === 'delivered') return false;
-        if (show === 'done' && s.state !== 'delivered') return false;
+        if (byDate) {
+          // every status counts when looking back by date
+          const day = s.created_at.slice(0, 10);
+          if ((from && day < from) || (to && day > to)) return false;
+        } else {
+          if (show === 'active' && s.state === 'delivered') return false;
+          if (show === 'done' && s.state !== 'delivered') return false;
+        }
         if (!needle) return true;
         return s.parcels.some((p) => p.tracking.toLowerCase().includes(needle)) || s.note.toLowerCase().includes(needle) || s.invoices.some(invoiceMatch);
       }),
-    [data, show, needle, invoiceMatch],
+    [data, show, needle, invoiceMatch, byDate, from, to],
   );
+  const dateTotal = useMemo(
+    () => ({
+      invoices: shipments.reduce((n, s) => n + s.invoices.length, 0),
+      qty: shipments.reduce((n, s) => n + s.qty, 0),
+      customers: new Set(shipments.map((s) => s.customer_no || s.customer_name)).size,
+    }),
+    [shipments],
+  );
+  const dateLabel = from && to ? (from === to ? thaiShort(from) : `${thaiShort(from)} – ${thaiShort(to)}`) : from ? `ตั้งแต่ ${thaiShort(from)}` : to ? `ถึง ${thaiShort(to)}` : '';
+  const pickDay = (iso) => (setFrom(iso), setTo(iso));
+  const yesterday = () => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return todayISO(d);
+  };
 
   const counts = useMemo(() => {
     const s = data?.shipments || [];
@@ -490,17 +516,52 @@ export default function TrackingPage() {
       )}
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Segmented
-          label="รอบส่ง"
-          size="sm"
-          value={show}
-          onChange={setShow}
-          options={[
-            { value: 'active', label: 'ยังไม่ถึง', count: counts.moving + counts.problem },
-            { value: 'done', label: 'ถึงแล้ว', count: counts.delivered },
-            { value: 'all', label: 'ทั้งหมด' },
-          ]}
-        />
+        {!byDate && (
+          <Segmented
+            label="รอบส่ง"
+            size="sm"
+            value={show}
+            onChange={setShow}
+            options={[
+              { value: 'active', label: 'ยังไม่ถึง', count: counts.moving + counts.problem },
+              { value: 'done', label: 'ถึงแล้ว', count: counts.delivered },
+              { value: 'all', label: 'ทั้งหมด' },
+            ]}
+          />
+        )}
+        <div role="group" aria-label="ค้นหาตามวันที่ส่ง" className="flex flex-wrap items-center gap-2 text-sm">
+          <CalendarDays size={17} className="text-on-page-mute" />
+          <span className="font-semibold text-on-page-mute">ส่งวันที่</span>
+          <input
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setFrom(e.target.value)}
+            aria-label="ส่งตั้งแต่วันที่"
+            className="field w-auto py-1 text-[14px]"
+          />
+          <span className="text-on-page-mute">ถึง</span>
+          <input
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setTo(e.target.value)}
+            aria-label="ส่งถึงวันที่"
+            className="field w-auto py-1 text-[14px]"
+          />
+          <button type="button" className="btn btn-ghost min-h-8 px-2 py-1 text-[13px]" onClick={() => pickDay(todayISO())}>
+            วันนี้
+          </button>
+          <button type="button" className="btn btn-ghost min-h-8 px-2 py-1 text-[13px]" onClick={() => pickDay(yesterday())}>
+            เมื่อวาน
+          </button>
+          {byDate && (
+            <button type="button" className="btn btn-ghost min-h-8 px-2 py-1 text-[13px]" onClick={() => (setFrom(''), setTo(''))}>
+              <X size={15} />
+              ล้างวันที่
+            </button>
+          )}
+        </div>
         <div className="w-full sm:ml-auto sm:w-auto">
           <SearchBox value={q} onChange={setQ} placeholder="ค้นหาสาขา Inv เลขพัสดุ IMEI" icon={Search} />
         </div>
@@ -520,7 +581,7 @@ export default function TrackingPage() {
         </button>
       ) : (
         <div className="grid gap-8">
-          {pending.length > 0 && (
+          {!byDate && pending.length > 0 && (
             <section aria-label="รอเลขพัสดุ">
               <h2 className="mb-3 flex items-center gap-3 font-stamp text-[18px] font-bold text-cover-deep">
                 รอเลขพัสดุ
@@ -567,9 +628,16 @@ export default function TrackingPage() {
           )}
 
           <section aria-label="รอบส่ง">
-            <h2 className="mb-3 font-stamp text-[18px] font-bold text-cover-deep">รอบส่ง</h2>
+            <h2 className="mb-3 flex flex-wrap items-center gap-x-3 font-stamp text-[18px] font-bold text-cover-deep">
+              {byDate ? `ส่งวันที่ ${dateLabel}` : 'รอบส่ง'}
+              {byDate && shipments.length > 0 && (
+                <span className="num text-sm font-normal text-on-page-mute">
+                  {num(shipments.length)} รอบส่ง · {num(dateTotal.customers)} สาขา · {num(dateTotal.invoices)} ใบ · {num(dateTotal.qty)} ชิ้น
+                </span>
+              )}
+            </h2>
             {shipments.length === 0 ? (
-              <p className="leaf px-5 py-6 text-mute">{needle ? 'ไม่มีรอบส่งที่ตรงกับคำค้น' : show === 'done' ? 'ยังไม่มีรอบส่งที่ถึงแล้ว' : 'ไม่มีรอบส่งที่กำลังส่ง'}</p>
+              <p className="leaf px-5 py-6 text-mute">{byDate ? `ไม่มีรอบส่งวันที่ ${dateLabel}${needle ? ' ที่ตรงกับคำค้น' : ''}` : needle ? 'ไม่มีรอบส่งที่ตรงกับคำค้น' : show === 'done' ? 'ยังไม่มีรอบส่งที่ถึงแล้ว' : 'ไม่มีรอบส่งที่กำลังส่ง'}</p>
             ) : (
               <div className="grid gap-4">
                 {shipments.map((s) => (
