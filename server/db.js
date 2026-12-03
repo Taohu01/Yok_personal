@@ -171,6 +171,15 @@ db.exec(`
     UNIQUE (shipment_id, tracking)
   );
   CREATE INDEX IF NOT EXISTS track_parcels_tracking ON track_parcels(tracking);
+
+  -- the name a branch goes by on the courier's sheet -> the customer on the invoices,
+  -- learned when a scanned row is saved so the same name matches by itself next time
+  CREATE TABLE IF NOT EXISTS track_aliases (
+    alias         TEXT PRIMARY KEY,               -- normalized sheet name (see parse/trackSheet.js)
+    customer_no   TEXT NOT NULL DEFAULT '',
+    customer_name TEXT NOT NULL DEFAULT '',
+    updated_at    TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
 `);
 
 // columns added after the first release

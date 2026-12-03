@@ -74,6 +74,13 @@ export const api = {
   deleteTrackParcel: (id) => request(`/api/tracking/parcels/${id}`, { method: 'DELETE' }),
   setShipmentNote: (id, note) => request(`/api/tracking/shipments/${id}`, { method: 'PATCH', body: JSON.stringify({ note }) }),
   unship: (id) => request(`/api/tracking/shipments/${id}/unship`, { method: 'POST' }),
+  /** Pictures / spreadsheets of the courier sheet -> rows with a suggested customer (nothing saved yet). */
+  scanTracking: (files) => {
+    const fd = new FormData();
+    for (const f of files) fd.append('files', f);
+    return request('/api/tracking/scan', { method: 'POST', body: fd });
+  },
+  applyScan: (rows) => request('/api/tracking/scan/apply', { method: 'POST', body: JSON.stringify({ rows }) }),
   setParcelState: (id, state) => request(`/api/tracking/parcels/${id}`, { method: 'PATCH', body: JSON.stringify({ state }) }),
   setShipmentState: (id, state) => request(`/api/tracking/shipments/${id}/state`, { method: 'POST', body: JSON.stringify({ state }) }),
 };

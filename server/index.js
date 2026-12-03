@@ -11,6 +11,7 @@ import { summarize, filterRows, attachImeis, colorsBySku } from './summary.js';
 import { toCsv, toXlsx, reportTitle, importDate } from './export.js';
 import { salesRoutes } from './sales.js';
 import { trackingRoutes } from './tracking.js';
+import { scanRoutes } from './trackScan.js';
 import { isDate } from './util.js';
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -272,6 +273,7 @@ salesRoutes(app, upload);
 
 // ---------------------------------------------------------------- ติดตามสินค้า (J&T)
 trackingRoutes(app, upload);
+scanRoutes(app, upload);
 
 // ---------------------------------------------------------------- client
 const dist = join(root, 'dist');

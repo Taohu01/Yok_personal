@@ -146,7 +146,12 @@ function Shell() {
         <div className="flex items-center gap-3 px-5 pt-3 pb-3 lg:px-6 lg:pt-0 lg:pb-8">
           <Seal size={40} />
           <div className="leading-tight">
-            <div className="font-stamp text-[19px] font-bold text-cover-ink">สมุดงาน</div>
+            <div className="flex items-baseline gap-2">
+              <span className="font-stamp text-[19px] font-bold text-cover-ink">สมุดงาน</span>
+              <span className="num text-[12px] text-cover-mute" title="เวอร์ชันของสมุดงาน">
+                v{__APP_VERSION__}
+              </span>
+            </div>
             <div className="text-[13px] text-cover-mute">{thaiShort(todayISO())}</div>
           </div>
         </div>

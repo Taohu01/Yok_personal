@@ -12,6 +12,7 @@ import {
   LoaderCircle,
   MousePointerClick,
   NotebookPen,
+  ScanText,
   Pencil,
   ScanBarcode,
   Search,
@@ -25,6 +26,7 @@ import { useStore } from '../lib/store.jsx';
 import { num, thaiShort, todayISO } from '../lib/thai.js';
 import { PageHeader, SearchBox, Segmented, Strip } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
+import TrackScan, { isScanFile, pastedImages } from '../components/TrackScan.jsx';
 
 const STATE = {
   new: { label: 'ยังไม่ได้ดู', cls: 'bg-wash-deep text-mute' },
@@ -347,11 +349,26 @@ export default function TrackingPage() {
   const [to, setTo] = useState('');
   const byDate = !!(from || to);
   const [dragging, setDragging] = useState(false);
+  // scan panel: null = closed, [] = open and waiting for a picture, [files] = read these
+  const [scan, setScan] = useState(null);
   const input = useRef();
 
   useEffect(() => {
     api.tracking().then(setData, (e) => toast(e.message, 'error'));
   }, [toast]);
+
+  // a screenshot pasted anywhere on the page opens the scan (the open panel handles its own pastes)
+  useEffect(() => {
+    if (scan) return undefined;
+    const onPaste = (e) => {
+      const imgs = pastedImages(e);
+      if (!imgs.length) return;
+      e.preventDefault();
+      setScan(imgs);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [scan]);
 
   async function importFiles(list) {
     const files = [...list].filter((f) => /\.pdf$/i.test(f.name));
@@ -453,7 +470,10 @@ export default function TrackingPage() {
     onDrop: (e) => {
       e.preventDefault();
       setDragging(false);
-      importFiles(e.dataTransfer.files);
+      const dropped = [...e.dataTransfer.files];
+      const pics = dropped.filter((f) => !/\.pdf$/i.test(f.name) && isScanFile(f));
+      if (pics.length) setScan(pics);
+      if (dropped.some((f) => /\.pdf$/i.test(f.name)) || !pics.length) importFiles(dropped);
     },
   };
 
@@ -468,8 +488,8 @@ export default function TrackingPage() {
         >
           <div className="pointer-events-none flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-gold px-12 py-10 text-center text-white">
             <FileUp size={40} className="text-gold" />
-            <p className="font-stamp text-2xl font-bold">วางใบ Inv (PDF)</p>
-            <p className="text-cover-mute">ใบโอนสินค้าออกระหว่างสาขา วางหลายไฟล์พร้อมกันได้</p>
+            <p className="font-stamp text-2xl font-bold">วางใบ Inv (PDF) หรือรูปตารางเลขพัสดุ</p>
+            <p className="text-cover-mute">ใบ Inv นำเข้าเลย · รูปตารางจะอ่านเลขพัสดุให้ตรวจก่อนบันทึก</p>
           </div>
         </div>
       )}
@@ -479,9 +499,15 @@ export default function TrackingPage() {
           {busy === 'upload' ? <LoaderCircle size={18} className="animate-spin" /> : <FileText size={18} />}
           {busy === 'upload' ? 'กำลังอ่านใบ Inv…' : 'นำเข้าใบ Inv'}
         </button>
+        <button type="button" className="btn btn-outline" disabled={!!scan} onClick={() => setScan([])} title="อ่านเลขพัสดุจากรูปตาราง (หรือกด Ctrl+V วางภาพหน้าจอ)">
+          <ScanText size={18} />
+          สแกนเลขพัสดุจากรูป
+        </button>
         <JtLinks codes={openCodes} label="เปิดเว็บ J&T" />
         <input ref={input} type="file" accept=".pdf" multiple className="sr-only" tabIndex={-1} onChange={(e) => (importFiles(e.target.files), (e.target.value = ''))} />
       </PageHeader>
+
+      {scan && <TrackScan key={scan.length ? scan.map((f) => f.name + f.size).join('|') : 'empty'} files={scan} onClose={() => setScan(null)} onSaved={setData} />}
 
       {data && (
         <Strip
