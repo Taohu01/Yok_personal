@@ -14,11 +14,12 @@ import {
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { duration, thaiDayHeading, thaiShort, todayISO } from '../lib/thai.js';
+import { Reveal, SkeletonLeaf } from '../components/motion.jsx';
 import { PageHeader, SearchBox, Segmented } from '../components/ui.jsx';
 
 const PRIORITY = {
   high: { label: 'สูง', cls: 'bg-cover text-cover-ink border-cover' },
-  mid: { label: 'กลาง', cls: 'bg-white text-cover-deep border-cover-deep/45' },
+  mid: { label: 'กลาง', cls: 'bg-paper text-cover-deep border-cover-deep/45' },
   low: { label: 'ต่ำ', cls: 'bg-wash text-mute border-seam' },
 };
 const BASE_TAGS = ['สต๊อก', 'ราคา', 'โอนสินค้า', 'ลูกค้า', 'เอกสาร'];
@@ -209,7 +210,7 @@ function CardForm({ initial, onSubmit, onCancel, submitLabel, suggestions, autoF
               <span className="text-sm text-mute">นาที</span>
             </label>
             {[15, 30, 60].map((m) => (
-              <button key={m} type="button" onClick={() => set('minutes')(d.minutes + m)} className="rounded-md border border-seam bg-white px-2 py-1 text-sm text-mute hover:border-cover-deep hover:text-cover-deep">
+              <button key={m} type="button" onClick={() => set('minutes')(d.minutes + m)} className="rounded-md border border-seam bg-paper px-2 py-1 text-sm text-mute hover:border-cover-deep hover:text-cover-deep">
                 +{m === 60 ? '1 ชม.' : `${m}`}
               </button>
             ))}
@@ -518,13 +519,14 @@ export default function CardsPage() {
         </div>
       </div>
 
-      {cards === null ? (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3" aria-busy="true">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="leaf h-40 animate-pulse bg-white/60" />
-          ))}
-        </div>
-      ) : cards.length === 0 ? (
+      <Reveal ready={cards !== null} skeleton={
+          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <SkeletonLeaf key={i} rows={3} />
+            ))}
+          </div>
+        }>
+        {cards === null ? null : cards.length === 0 ? (
         <div className="leaf flex flex-col items-start gap-3 px-6 py-10 sm:px-10">
           <span className="stamp text-[15px]">สมุดยังว่าง</span>
           <h2 className="font-stamp text-xl font-bold text-cover-deep">เริ่มจดงานแรกของวันนี้</h2>
@@ -590,6 +592,7 @@ export default function CardsPage() {
           })}
         </div>
       )}
+      </Reveal>
     </div>
   );
 }

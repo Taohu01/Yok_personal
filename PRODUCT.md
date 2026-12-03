@@ -41,7 +41,7 @@ Success: the summary the user used to build by hand comes out of one import and 
 
 ## Brand Commitments
 
-- Colour rule pinned by the user: 60/30/10 with #EAEFEF (60), #005A9C (30; burgundy #56021F, then sage #86A788, replaced on 2026-11-22) and #FFCC00 (10).
+- Colour and layout pinned by the user on 2026-12-03 from a reference image: forest-green rail, sage-cream page, cream cards with soft shadows, a landscape header on the home page, honey for the thing in hand. This replaces the earlier 60/30/10 blue rule (#EAEFEF / #005A9C / #FFCC00). Use the reference for palette and layout only; never its game characters, emblems or artwork.
 
 ## Product Principles
 

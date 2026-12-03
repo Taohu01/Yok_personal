@@ -1,52 +1,131 @@
 @import 'tailwindcss';
 
-/* 60 / 30 / 10 — page #EAEFEF, cover #005A9C, gold #FFCC00 */
+/* Forest cabin notebook: forest-green rail, sage-cream ground, cream leaves, honey for the thing in hand */
 @theme {
-  --color-page: #eaefef;
-  --color-seam-page: #c9d3d3; /* hairlines drawn directly on the page */
-  --color-on-page-mute: #574d50; /* secondary text directly on the page */
-  --color-wash: #eaefef; /* fills inside leaves */
-  --color-wash-deep: #dde4e4;
-  --color-leaf: #fbfcfc;
-  --color-seam: #c9d3d3;
-  --color-seam-soft: #e2e8e8;
-  /* the 30%: deep blue. White text on it is 7.1:1; as text on the page it is 6.1:1 */
-  --color-cover: #005a9c;
-  --color-cover-2: #004a82;
-  --color-cover-3: #003f6e;
-  --color-cover-deep: #005a9c;
-  --color-cover-ink: #f2f7fc;
-  --color-cover-mute: #b9d3ea;
-  --color-gold: #ffcc00;
-  --color-gold-soft: #fff6d1;
-  --color-gold-deep: #7a5c00;
-  --color-ink: #1d1416;
-  --color-mute: #574d50;
-  --color-faint: #6f6568;
-  --color-used: #dbe8f4;
-  --color-ok: #23633a;
-  --color-ok-soft: #e1f0e5;
-  --color-warn: #7d4f00;
-  --color-danger: #a3122a;
-  --color-danger-soft: #fbe7ea;
+  --color-page: #e6e8d4; /* sage-cream ground */
+  --color-seam-page: #cdd0b6; /* hairlines drawn directly on the page */
+  --color-on-page-mute: #545440; /* secondary text directly on the page */
+  --color-wash: #f1ecdb; /* panels inside leaves, one step darker than the leaf */
+  --color-wash-deep: #e8e0c9;
+  --color-leaf: #fbf8ee;
+  --color-paper: #fffdf6; /* inputs, tables: the brightest surface */
+  --color-seam: #ddd4ba;
+  --color-seam-soft: #ebe4cf;
+  /* forest green: rail, primary buttons, selections. Cream text on it is 6.9:1; as text on a leaf it is 7.6:1 */
+  --color-cover: #3f5d34;
+  --color-cover-2: #36512c;
+  --color-cover-3: #2c4425;
+  --color-cover-deep: #3a5530;
+  --color-cover-ink: #f7f2e1;
+  --color-cover-mute: #cdd6b8;
+  --color-sage: #7f9a62; /* soft green for bars, today's disc, the tip box */
+  --color-sage-soft: #dfe6cc;
+  --color-wood: #9a6a3c;
+  --color-wood-deep: #6f4724;
+  --color-gold: #e9b949; /* honey */
+  --color-gold-soft: #f8edc6;
+  --color-gold-deep: #6e5210;
+  --color-ink: #2d2f22;
+  --color-mute: #5b5946;
+  --color-faint: #6e6b56;
+  --color-used: #e2ead0;
+  --color-ok: #3c6b2c;
+  --color-ok-soft: #e2ecd0;
+  --color-warn: #7a4f00;
+  --color-danger: #a12a1f;
+  --color-danger-soft: #f8e4dc;
 
   --font-sans: 'Anuphan', 'Leelawadee UI', 'Tahoma', sans-serif;
   --font-stamp: 'Noto Sans Thai Looped', 'Anuphan', 'Leelawadee UI', sans-serif;
 
   --breakpoint-3xl: 110rem; /* 1760px: stock side column moves beside the table */
 
-  --radius-leaf: 10px;
-  --shadow-leaf: 0 1px 2px rgb(29 20 22 / 0.06), 0 6px 18px -10px rgb(0 90 156 / 0.18);
+  --radius-leaf: 16px;
+  --shadow-leaf: 0 1px 2px rgb(58 52 28 / 0.07), 0 10px 24px -16px rgb(52 64 28 / 0.35);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  /* ── Motion tokens (transitions.dev shared scale) ── */
+  --duration-stagger: 40ms; /* per-item stagger offset */
+  --duration-micro: 80ms; /* tooltip/path delay, shake segment, large stagger */
+  --duration-quick: 150ms; /* modal/dropdown close, text swap, tooltip appear */
+  --duration-fast: 250ms; /* icon swap, dropdown/modal open, tabs sliding, page slide */
+  --duration-medium: 350ms; /* panel close, toast close */
+  --duration-slow: 400ms; /* panel open, skeleton content reveal, input clear */
+  --duration-very-slow: 500ms; /* emphasis moments, badge appear, text reveal, success check */
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1); /* modal/dropdown/panel open + close, page slide, resize, position change */
+  --ease-in-out: ease-in-out; /* icon swap, text swap, text reveal, skeleton reveal */
+  --ease-out: ease-out; /* tooltip open / close */
+  --ease-linear: linear; /* shimmer, skeleton pulse, spinner */
+  --distance-micro: 4px; /* text swap */
+  --distance-base: 8px; /* page slide */
+  --distance-medium: 12px; /* text reveal */
+  --scale-medium: 0.97; /* dropdown open */
+  --blur-small: 2px; /* panel reveal, icon swap, text swap, skeleton reveal */
+  --blur-medium: 3px; /* page slide, text reveal */
+
+  /* Skeleton loader and reveal */
+  --pulse-dur: 1000ms;
+  --pulse-count: 1;
+  --pulse-min: 0.5;
+  --reveal-dur: 400ms;
+  --reveal-blur: 2px;
+  --reveal-ease: ease-in-out;
+  /* Panel reveal (inline panel: a short rise instead of the 100px sheet default) */
+  --panel-open-dur: 400ms;
+  --panel-close-dur: 350ms;
+  --panel-translate-y: 16px;
+  --panel-blur: 2px;
+  --panel-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Toast */
+  --toast-open: 350ms;
+  --toast-close: 250ms;
+  --toast-distance: 16px;
+  --toast-blur: 2px;
+  --toast-scale: 0.97;
+  --toast-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Text states swap */
+  --text-swap-dur: 150ms;
+  --text-swap-translate-y: 4px;
+  --text-swap-blur: 2px;
+  --text-swap-ease: ease-in-out;
+  /* Page side-by-side */
+  --page-slide-dur: 250ms;
+  --page-fade-dur: 250ms;
+  --page-slide-distance: 8px;
+  --page-blur: 3px;
+  --page-slide-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --page-fade-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Number subtle change */
+  --subtle-dur: 455ms;
+  --subtle-distance: 0.14em;
+  --subtle-blur: 0.042em;
+  --subtle-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Tabs sliding (colours from this world) */
+  --tabs-dur: 250ms;
+  --tabs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* transitions-ui-generation overlay, in this world's olive greys (kept monochrome) */
+:root[data-theme='light'] {
+  --gen-line: #a29d84;
+  --gen-strong: #6b6852;
+  --gen-ink: rgb(45 47 34 / 0.3);
+  --gen-surface: #fbf8ee;
+  --gen-text: #2d2f22;
+  --gen-muted: #6e6b56;
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
-    scrollbar-color: #b3bfbf transparent;
+    scrollbar-color: #bdb79b transparent;
   }
   body {
     @apply bg-page text-ink font-sans antialiased;
+    background-image: radial-gradient(120% 60% at 70% -10%, rgb(255 252 236 / 0.75), transparent 70%);
+    background-attachment: fixed;
     font-size: 15px;
     line-height: 1.55;
     font-feature-settings: 'tnum' 1;
@@ -76,7 +155,7 @@
     height: 10px;
   }
   ::-webkit-scrollbar-thumb {
-    background: #b3bfbf;
+    background: #bdb79b;
     border-radius: 999px;
     border: 2px solid var(--color-page);
   }
@@ -93,31 +172,28 @@
     font-family: var(--font-stamp);
     font-weight: 700;
     color: var(--color-cover-deep);
-    border: 2px solid currentColor;
-    border-radius: 3px;
-    padding: 1px 10px;
+    background: var(--color-sage-soft);
+    border: 1px solid rgb(63 93 52 / 0.18);
+    border-radius: 999px;
+    padding: 1px 12px;
     letter-spacing: 0.01em;
-    transform: rotate(-2deg);
     display: inline-block;
     white-space: nowrap;
-    /* uneven ink: a little lighter on one side, like a rubber stamp */
-    mask-image: linear-gradient(100deg, #000 0%, #000 70%, rgb(0 0 0 / 0.78) 100%);
   }
   .stamp-sm {
     font-size: 13px;
-    padding: 0 7px;
-    border-width: 1.5px;
+    padding: 0 9px;
   }
   .field {
-    @apply w-full rounded-lg border border-seam bg-white px-3 py-2 text-ink placeholder:text-faint transition-colors;
+    @apply w-full rounded-lg border border-seam bg-paper px-3 py-2 text-ink placeholder:text-faint transition-colors;
   }
   .field:hover {
-    border-color: #a9b6b6;
+    border-color: #c4b997;
   }
   .field:focus {
     outline: none;
     border-color: var(--color-cover-deep);
-    box-shadow: 0 0 0 3px rgb(0 90 156 / 0.18);
+    box-shadow: 0 0 0 3px rgb(63 93 52 / 0.2);
   }
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold whitespace-nowrap transition-[background-color,color,border-color,box-shadow,transform] duration-150 select-none;
@@ -131,7 +207,7 @@
   }
   .btn-primary {
     @apply bg-cover text-cover-ink;
-    box-shadow: 0 1px 0 rgb(0 40 70 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.14);
+    box-shadow: 0 1px 0 rgb(30 44 22 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.14);
   }
   .btn-primary:hover:not(:disabled) {
     @apply bg-cover-2;
@@ -156,7 +232,7 @@
     @apply border-danger bg-danger text-white;
   }
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-seam bg-white px-3 py-1 text-sm text-ink transition-colors;
+    @apply inline-flex items-center gap-1.5 rounded-full border border-seam bg-paper px-3 py-1 text-sm text-ink transition-colors;
     min-height: 32px;
   }
   .chip:hover {
@@ -172,6 +248,310 @@
   .label {
     @apply mb-1.5 block text-sm font-semibold text-mute;
   }
+}
+
+/* ---- the rail: forest green with a little depth at the edges ---- */
+.rail {
+  background-image:
+    radial-gradient(140% 50% at 0% 100%, rgb(24 38 18 / 0.55), transparent 60%),
+    radial-gradient(90% 40% at 100% 0%, rgb(120 150 90 / 0.18), transparent 70%);
+}
+.nav-pill {
+  transition:
+    background-color var(--duration-quick) var(--ease-smooth-out),
+    color var(--duration-quick) var(--ease-smooth-out),
+    box-shadow var(--duration-quick) var(--ease-smooth-out);
+}
+.tip-box {
+  background: #557244; /* cream on it is 4.7:1 */
+  border: 1px solid rgb(247 242 225 / 0.14);
+  border-radius: 14px;
+  padding: 12px 14px;
+  color: var(--color-cover-ink);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+/* ---- the logo: a wooden plank sign (the planks are an inline SVG, see WoodSign) ---- */
+.wood-sign {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 14px 16px 15px;
+  border: 2px solid var(--color-wood-deep);
+  border-radius: 12px;
+  background: var(--color-wood);
+  box-shadow: 0 8px 16px -8px rgb(8 16 4 / 0.7);
+}
+.wood-sign-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.wood-sign-text {
+  position: relative;
+  font-family: var(--font-stamp);
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1.1;
+  color: #fdf3dc; /* 4.2:1 on #9a6a3c, 5:1 on #8e5d2f; large bold text */
+  letter-spacing: 0.01em;
+}
+.wood-sign-sm {
+  padding: 5px 14px 6px;
+  border-radius: 10px;
+}
+.wood-sign-sm .wood-sign-text {
+  font-size: 19px;
+}
+
+/* ---- motion: settle in instead of snapping (transitions.dev tokens) ---- */
+/* Page side-by-side, entering side only: a route swap unmounts the old page */
+@keyframes page-settle {
+  from {
+    opacity: 0;
+    transform: translateY(var(--page-slide-distance));
+    filter: blur(var(--page-blur));
+  }
+}
+.page-enter {
+  animation:
+    page-settle var(--page-slide-dur) var(--page-slide-ease) both;
+}
+
+/* Toast open / close (transitions.dev) */
+.t-toast {
+  opacity: 0;
+  transform: translateY(var(--toast-distance)) scale(var(--toast-scale));
+  filter: blur(var(--toast-blur));
+  will-change: transform, opacity, filter;
+  transition:
+    opacity var(--toast-close) var(--toast-ease),
+    transform var(--toast-close) var(--toast-ease),
+    filter var(--toast-close) var(--toast-ease);
+}
+.t-toast.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  filter: blur(0);
+  transition:
+    opacity var(--toast-open) var(--toast-ease),
+    transform var(--toast-open) var(--toast-ease),
+    filter var(--toast-open) var(--toast-ease);
+}
+
+/* Skeleton loader and reveal (transitions.dev) */
+.t-skel { position: relative; }
+.t-skel-skeleton,
+.t-skel-content {
+  position: absolute;
+  inset: 0;
+}
+.t-skel-skeleton {
+  z-index: 1;
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity var(--reveal-dur) var(--reveal-ease),
+    filter  var(--reveal-dur) var(--reveal-ease);
+}
+.t-skel-content {
+  z-index: 2;
+  opacity: 0;
+  filter: blur(var(--reveal-blur));
+  transition:
+    opacity var(--reveal-dur) var(--reveal-ease),
+    filter  var(--reveal-dur) var(--reveal-ease);
+}
+.t-skel.is-revealed .t-skel-skeleton {
+  opacity: 0;
+  filter: blur(var(--reveal-blur));
+}
+.t-skel.is-revealed .t-skel-content {
+  opacity: 1;
+  filter: blur(0);
+}
+.t-skel.is-resetting .t-skel-skeleton,
+.t-skel.is-resetting .t-skel-content {
+  transition: none !important;
+}
+.t-skel-skeleton.is-pulsing > * {
+  animation: t-skel-pulse var(--pulse-dur) ease-in-out var(--pulse-count);
+}
+@keyframes t-skel-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: var(--pulse-min); }
+}
+/* our pages have no fixed height: whichever layer is showing stays in flow and sizes the wrap */
+.t-skel .t-skel-flow {
+  position: relative;
+  inset: auto;
+}
+.t-skel-skeleton.is-waiting {
+  --pulse-count: infinite;
+}
+.skel-bar {
+  border-radius: 10px;
+  background: var(--color-wash-deep);
+}
+
+/* Panel reveal (transitions.dev) */
+.t-panel-slide {
+  transform: translateY(var(--panel-translate-y));
+  opacity: 0;
+  filter: blur(var(--panel-blur));
+  pointer-events: none;
+  transition:
+    transform var(--panel-close-dur) var(--panel-ease),
+    opacity   var(--panel-close-dur) var(--panel-ease),
+    filter    var(--panel-close-dur) var(--panel-ease);
+  will-change: transform, opacity, filter;
+}
+.t-panel-slide[data-open="true"] {
+  transform: translateY(0);
+  opacity: 1;
+  filter: blur(0);
+  pointer-events: auto;
+  transition:
+    transform var(--panel-open-dur) var(--panel-ease),
+    opacity   var(--panel-open-dur) var(--panel-ease),
+    filter    var(--panel-open-dur) var(--panel-ease);
+}
+
+/* Text states swap, entering side (transitions.dev): keyed text in React remounts */
+@keyframes t-text-enter {
+  from {
+    transform: translateY(var(--text-swap-translate-y));
+    filter: blur(var(--text-swap-blur));
+    opacity: 0;
+  }
+}
+.t-text-swap {
+  display: inline-block;
+  animation: t-text-enter var(--text-swap-dur) var(--text-swap-ease) both;
+}
+
+/* Number subtle change (transitions.dev) */
+.t-subtle-number {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+.t-subtle-slot { position: relative; display: inline-block; }
+.t-subtle-new { display: inline-block; }
+.t-subtle-old { position: absolute; inset: 0; text-align: center; pointer-events: none; }
+.t-subtle-number.is-animating .t-subtle-new {
+  animation: t-subtle-in var(--subtle-dur) var(--subtle-ease) both;
+}
+.t-subtle-number.is-animating .t-subtle-old {
+  animation: t-subtle-out var(--subtle-dur) var(--subtle-ease) both;
+}
+@keyframes t-subtle-in {
+  from {
+    transform: translateY(calc(var(--subtle-distance) * var(--subtle-dir, 1)));
+    opacity: 0;
+    filter: blur(var(--subtle-blur));
+  }
+}
+@keyframes t-subtle-out {
+  to {
+    transform: translateY(calc(var(--subtle-distance) * var(--subtle-dir, 1) * -1));
+    opacity: 0;
+    filter: blur(var(--subtle-blur));
+  }
+}
+
+/* Tabs sliding (transitions.dev): the pill under the segmented control */
+.t-tabs-pill {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  height: calc(100% - 4px);
+  width: 0;
+  border-radius: 8px;
+  background: var(--color-cover);
+  transform: translateX(0);
+  transition:
+    transform var(--tabs-dur) var(--tabs-ease),
+    width     var(--tabs-dur) var(--tabs-ease);
+  will-change: transform, width;
+  z-index: 0;
+  pointer-events: none;
+}
+.t-tab {
+  transition: color var(--tabs-dur) var(--tabs-ease);
+}
+
+/* Texts reveal: the home greeting rises in two lines */
+@keyframes t-stagger-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--distance-medium));
+    filter: blur(var(--blur-medium));
+  }
+}
+.t-stagger > * {
+  animation: t-stagger-rise var(--duration-very-slow) var(--ease-smooth-out) both;
+}
+.t-stagger > :nth-child(2) {
+  animation-delay: calc(var(--duration-stagger) * 2);
+}
+.t-stagger > :nth-child(3) {
+  animation-delay: calc(var(--duration-stagger) * 4);
+}
+
+/* Calendar month swap: page side-by-side, direction from the arrow pressed */
+@keyframes cal-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(var(--page-slide-distance));
+    filter: blur(var(--page-blur));
+  }
+}
+@keyframes cal-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--page-slide-distance) * -1));
+    filter: blur(var(--page-blur));
+  }
+}
+.cal-next {
+  animation: cal-from-right var(--page-slide-dur) var(--page-slide-ease) both;
+}
+.cal-prev {
+  animation: cal-from-left var(--page-slide-dur) var(--page-slide-ease) both;
+}
+
+/* Landscape: far layers settle first, the near pines last */
+@keyframes ls-settle {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+}
+.ls-layer {
+  animation: ls-settle 900ms var(--ease-smooth-out) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+  transform-box: fill-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-toast,
+  .t-skel-skeleton,
+  .t-skel-content,
+  .t-panel-slide,
+  .t-tabs-pill,
+  .t-tab { transition: none !important; }
+  .t-skel-skeleton.is-pulsing > * { animation: none !important; }
+  .t-subtle-number .t-subtle-new,
+  .t-text-swap,
+  .t-stagger > *,
+  .cal-next,
+  .cal-prev,
+  .ls-layer,
+  .page-enter { animation: none !important; }
+  .t-subtle-number .t-subtle-old { display: none; }
 }
 
 /* ---- signature: an entry being printed into the book ---- */
@@ -198,7 +578,7 @@
 }
 .printing > td,
 .printing.card-print {
-  background-image: linear-gradient(90deg, rgb(255 204 0 / var(--ink)), rgb(255 204 0 / var(--ink)));
+  background-image: linear-gradient(90deg, rgb(233 185 73 / var(--ink)), rgb(233 185 73 / var(--ink)));
   background-repeat: no-repeat;
   background-position: left top;
   animation:
@@ -211,19 +591,8 @@
     calc(var(--row, 0) * 55ms + var(--col, 0) * 40ms),
     calc(900ms + var(--row, 0) * 55ms + var(--col, 0) * 40ms);
 }
-@keyframes stamp-thunk {
-  0% {
-    transform: rotate(-9deg) scale(1.35);
-  }
-  60% {
-    transform: rotate(-1deg) scale(0.96);
-  }
-  100% {
-    transform: rotate(-2deg) scale(1);
-  }
-}
 .stamp-in {
-  animation: stamp-thunk 420ms var(--ease-out-expo) both;
+  animation: t-text-enter var(--text-swap-dur) var(--text-swap-ease) both;
 }
 @keyframes rise {
   from {
@@ -274,13 +643,13 @@
     break-inside: avoid;
   }
   .print-only th {
-    background: #005a9c !important;
+    background: #3f5d34 !important;
     color: #fff !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
   .print-only .used td {
-    background: #dbe8f4 !important;
+    background: #e2ead0 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

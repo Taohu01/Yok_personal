@@ -27,6 +27,12 @@ export function csvToGrid(buf) {
   return sheetToGrid(wb.Sheets[wb.SheetNames[0]]);
 }
 
+/** Every sheet of a workbook, each as a grid. */
+export function excelGrids(buf) {
+  const wb = XLSX.read(buf, { type: 'buffer' });
+  return wb.SheetNames.map((name) => sheetToGrid(wb.Sheets[name]));
+}
+
 export function excelToGrid(buf) {
   const wb = XLSX.read(buf, { type: 'buffer' });
   // Use the first sheet that has a stock header; fall back to the first sheet.

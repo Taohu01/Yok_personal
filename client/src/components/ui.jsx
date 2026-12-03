@@ -1,4 +1,5 @@
-import { useId } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
+import { SubtleNumber } from './motion.jsx';
 
 export function PageHeader({ title, sub, stamp, stampKey, children }) {
   return (
@@ -35,7 +36,7 @@ export function Strip({ cells, verdict }) {
         >
           <div className="text-sm text-mute">{c.label}</div>
           <div className={['num text-[24px] leading-tight font-semibold', c.tone === 'cover' ? 'text-cover-deep' : 'text-ink'].join(' ')}>
-            {c.value}
+            {typeof c.value === 'string' || typeof c.value === 'number' ? <SubtleNumber value={c.value} /> : c.value}
           </div>
         </div>
       ))}
@@ -48,20 +49,48 @@ export function Strip({ cells, verdict }) {
   );
 }
 
-/** Radio-group segmented control. */
+/** Radio-group segmented control; the green pill slides to the picked option (transitions.dev tabs sliding). */
 export function Segmented({ label, value, onChange, options, size = 'md' }) {
   const name = useId();
+  const bar = useRef();
+  const pill = useRef();
+  const placed = useRef(false);
+  useLayoutEffect(() => {
+    const move = (animate) => {
+      const el = bar.current?.querySelector('[data-active="true"]');
+      const p = pill.current;
+      if (!el || !p) return;
+      if (!animate) {
+        const prev = p.style.transition;
+        p.style.transition = 'none';
+        p.style.transform = `translateX(${el.offsetLeft}px)`;
+        p.style.width = `${el.offsetWidth}px`;
+        void p.offsetWidth;
+        p.style.transition = prev;
+      } else {
+        p.style.transform = `translateX(${el.offsetLeft}px)`;
+        p.style.width = `${el.offsetWidth}px`;
+      }
+    };
+    move(placed.current);
+    placed.current = true;
+    const ro = new ResizeObserver(() => move(false));
+    ro.observe(bar.current);
+    return () => ro.disconnect();
+  });
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-seam bg-white p-0.5">
+    <div ref={bar} role="radiogroup" aria-label={label} className="relative inline-flex rounded-[10px] border border-seam bg-paper p-0.5">
+      <span ref={pill} className="t-tabs-pill" aria-hidden="true" />
       {options.map((o) => {
         const active = o.value === value;
         return (
           <label
             key={o.value}
+            data-active={active}
             className={[
-              'relative flex cursor-pointer items-center gap-1.5 rounded-md font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-cover-deep',
+              't-tab relative z-[1] flex cursor-pointer items-center gap-1.5 rounded-lg font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-cover-deep',
               size === 'sm' ? 'px-2.5 py-1 text-sm' : 'px-3.5 py-1.5',
-              active ? 'bg-cover text-cover-ink' : 'text-mute hover:bg-wash hover:text-ink',
+              active ? 'text-cover-ink' : 'text-mute hover:text-ink',
             ].join(' ')}
           >
             <input

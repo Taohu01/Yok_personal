@@ -24,6 +24,7 @@ import {
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { bahtShort, num, thaiShort, thaiStamp, todayISO } from '../lib/thai.js';
+import { Reveal, SkeletonLeaf } from '../components/motion.jsx';
 import { PageHeader, SearchBox, Segmented, Strip } from '../components/ui.jsx';
 
 const ACCEPT = '.xlsx,.xls,.csv,.pdf';
@@ -472,7 +473,7 @@ function DetailTable({ detail, fresh, importId, q }) {
                   <tr className="bg-gold-soft/40">
                     <td />
                     <td colSpan={10} className="px-2 pt-1 pb-3">
-                      <div className="rounded-lg border border-seam bg-white">
+                      <div className="rounded-lg border border-seam bg-paper">
                         <ImeiList imeis={d.imeis} q={q} condition={d.condition} />
                         <SourceRows lines={d.lines} rowsByLine={rowsByLine} />
                       </div>
@@ -540,14 +541,14 @@ function TotalBar({ label, qty, unit = 'เครื่อง' }) {
 // ------------------------------------------------------------------ print (PDF)
 function PrintTable({ items, totalLabel, totalQty }) {
   const H = ['ยี่ห้อ', 'รหัสสินค้า', 'รุ่นสินค้า', 'ความจุ', 'ประเภท', 'สี', 'จำนวน', 'ราคาขายปลีก', 'ราคาขายส่ง'];
-  const cell = (i) => ({ padding: '3px 6px', textAlign: i >= 6 ? 'right' : 'left', border: '1px solid #DCE3E3', fontVariantNumeric: 'tabular-nums' });
-  const rule = '2px solid #005A9C';
+  const cell = (i) => ({ padding: '3px 6px', textAlign: i >= 6 ? 'right' : 'left', border: '1px solid #E3DCC6', fontVariantNumeric: 'tabular-nums' });
+  const rule = '2px solid #3F5D34';
   return (
     <table>
       <thead>
         <tr>
           {H.map((h, i) => (
-            <th key={h} style={{ padding: '5px 6px', textAlign: i >= 6 ? 'right' : 'left', border: '1px solid #C9D3D3' }}>{h}</th>
+            <th key={h} style={{ padding: '5px 6px', textAlign: i >= 6 ? 'right' : 'left', border: '1px solid #D6CDB1' }}>{h}</th>
           ))}
         </tr>
       </thead>
@@ -574,7 +575,7 @@ function PrintReport({ data }) {
   const { detail, accessories, totals, title } = data;
   return createPortal(
     <div className="print-only" aria-hidden="true">
-      <h1 style={{ fontFamily: 'var(--font-stamp)', fontSize: 20, fontWeight: 700, color: '#005A9C', margin: '0 0 8px' }}>{title}</h1>
+      <h1 style={{ fontFamily: 'var(--font-stamp)', fontSize: 20, fontWeight: 700, color: '#3F5D34', margin: '0 0 8px' }}>{title}</h1>
       <table style={{ marginBottom: 10, width: 'auto' }}>
         <tbody>
           <tr>
@@ -589,11 +590,11 @@ function PrintReport({ data }) {
       {(detail.length > 0 || accessories.length === 0) && <PrintTable items={detail} totalLabel="รวมเครื่อง" totalQty={totals.deviceQty} />}
       {accessories.length > 0 && (
         <>
-          <h2 style={{ fontFamily: 'var(--font-stamp)', fontSize: 15, fontWeight: 700, color: '#005A9C', margin: '16px 0 6px', breakAfter: 'avoid' }}>{ACCESSORY_TITLE}</h2>
+          <h2 style={{ fontFamily: 'var(--font-stamp)', fontSize: 15, fontWeight: 700, color: '#3F5D34', margin: '16px 0 6px', breakAfter: 'avoid' }}>{ACCESSORY_TITLE}</h2>
           <PrintTable items={accessories} totalLabel="รวมสายชาร์จ/อะแดปเตอร์" totalQty={totals.accessoryQty} />
         </>
       )}
-      <p style={{ marginTop: 8, color: '#574d50' }}>หมายเหตุ: รวมจำนวนตามรหัสสินค้าและสี จากรายงานสต๊อกต้นฉบับ ราคาที่แสดงคือราคาของเครื่องส่วนใหญ่ในกลุ่ม</p>
+      <p style={{ marginTop: 8, color: '#5B5946' }}>หมายเหตุ: รวมจำนวนตามรหัสสินค้าและสี จากรายงานสต๊อกต้นฉบับ ราคาที่แสดงคือราคาของเครื่องส่วนใหญ่ในกลุ่ม</p>
       <PrintImeis items={[...detail, ...accessories]} title={title} />
     </div>,
     document.body,
@@ -614,17 +615,17 @@ function PrintImeis({ items, title }) {
   );
   if (!units.length) return null;
   const H = ['#', 'รุ่นสินค้า', 'IMEI / Serial', 'รหัสสินค้า', 'ประเภท', 'ราคาขายปลีก', 'ราคาขายส่ง', 'หมายเหตุ'];
-  const cell = (i) => ({ padding: '3px 6px', textAlign: i === 0 || i >= 5 && i <= 6 ? 'right' : 'left', border: '1px solid #DCE3E3', fontVariantNumeric: 'tabular-nums' });
+  const cell = (i) => ({ padding: '3px 6px', textAlign: i === 0 || i >= 5 && i <= 6 ? 'right' : 'left', border: '1px solid #E3DCC6', fontVariantNumeric: 'tabular-nums' });
   return (
     <section style={{ breakBefore: 'page' }}>
-      <h1 style={{ fontFamily: 'var(--font-stamp)', fontSize: 18, fontWeight: 700, color: '#005A9C', margin: '0 0 8px' }}>
+      <h1 style={{ fontFamily: 'var(--font-stamp)', fontSize: 18, fontWeight: 700, color: '#3F5D34', margin: '0 0 8px' }}>
         {title} · รายการ IMEI ({num(units.length)} เครื่อง)
       </h1>
       <table>
         <thead>
           <tr>
             {H.map((h, i) => (
-              <th key={h} style={{ padding: '5px 6px', textAlign: cell(i).textAlign, border: '1px solid #C9D3D3' }}>{h}</th>
+              <th key={h} style={{ padding: '5px 6px', textAlign: cell(i).textAlign, border: '1px solid #D6CDB1' }}>{h}</th>
             ))}
           </tr>
         </thead>
@@ -810,7 +811,7 @@ export default function StockPage() {
   };
 
   if (imports === null) {
-    return <div className="leaf mx-auto h-64 max-w-[1440px] animate-pulse bg-white/60" aria-busy="true" />;
+    return <Reveal ready={false} skeleton={<SkeletonLeaf rows={6} className="mx-auto max-w-[1440px]" />} />;
   }
 
   if (!imports.length) {
@@ -1004,7 +1005,13 @@ export default function StockPage() {
               )}
             </div>
           ) : (
-            <div className="h-80 animate-pulse bg-white/60" />
+            <div className="t-skel" aria-busy="true">
+              <div className="t-skel-skeleton t-skel-flow is-pulsing is-waiting space-y-4 p-5" aria-hidden="true">
+                {[88, 74, 92, 66, 80].map((w) => (
+                  <div key={w} className="skel-bar h-4" style={{ width: `${w}%` }} />
+                ))}
+              </div>
+            </div>
           )}
         </section>
 

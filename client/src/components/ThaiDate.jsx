@@ -125,7 +125,7 @@ export function ThaiDateInput({ value, onChange, label, min, max, placeholder = 
         <CalendarDays size={17} />
       </button>
       {open && (
-        <div id={popId} role="dialog" aria-label={label} className="absolute top-full left-0 z-30 mt-1 rounded-lg border border-seam bg-white shadow-lg">
+        <div id={popId} role="dialog" aria-label={label} className="absolute top-full left-0 z-30 mt-1 rounded-lg border border-seam bg-paper shadow-lg">
           <Calendar
             value={value}
             min={min}

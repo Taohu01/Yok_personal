@@ -1,15 +1,26 @@
-// Tracking numbers from a picture of the courier sheet: read (OCR on the server), check, save.
+// Tracking numbers from the courier sheet: a picture (OCR on the server), an Excel / CSV file,
+// or cells copied from Excel and pasted. Read, check, drop unwanted rows, save.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CircleAlert, ClipboardPaste, ImageUp, LoaderCircle, ScanText, Check, X } from 'lucide-react';
+import { CircleAlert, ClipboardPaste, ImageUp, LoaderCircle, ScanText, Check, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
+import { useOpened } from './motion.jsx';
 import { num, thaiShort } from '../lib/thai.js';
 
 export const SCAN_ACCEPT = 'image/png,image/jpeg,image/webp,image/bmp,.xlsx,.xls,.csv';
-export const isScanFile = (f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp|bmp|xlsx|xls|csv)$/i.test(f.name);
+export const isScanFile = (f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp|bmp|xlsx|xlsm|xls|csv|txt)$/i.test(f.name);
+const isPicture = (f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp|bmp)$/i.test(f.name);
+const PASTED = 'วางจากตาราง.txt';
 
-/** Image files on the clipboard of a paste event. */
-export function pastedImages(e) {
+/**
+ * What a paste event brings to scan. Cells copied from Excel come as text (Excel also puts a picture
+ * of them on the clipboard; the text is exact, so it wins); otherwise a screenshot.
+ * Text pasted into a box on the page is left alone.
+ */
+export function pastedFiles(e) {
+  const text = e.clipboardData?.getData('text/plain') || '';
+  const typing = e.target?.closest?.('input, textarea, select, [contenteditable="true"]');
+  if (text && !typing && /\d{10,16}/.test(text)) return [new File([text], PASTED, { type: 'text/plain' })];
   return [...(e.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
 }
 
@@ -26,11 +37,15 @@ const stampDay = (t) => (t ? thaiShort(t.slice(0, 10)) : '');
 
 export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
   const { toast } = useStore();
+  const opened = useOpened();
   const [phase, setPhase] = useState(firstFiles?.length ? 'reading' : 'pick');
   const [result, setResult] = useState(null); // { pending, shipments }
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [ocr, setOcr] = useState(false); // a picture is being read (slower than a spreadsheet)
+  const [preview, setPreview] = useState(''); // object URL of the picture being read
+  const scanned = useRef();
   const input = useRef();
   const started = useRef(false);
 
@@ -38,12 +53,18 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
     async (files) => {
       const list = [...files].filter(isScanFile);
       if (!list.length) return setError('ใช้ได้เฉพาะรูป (PNG, JPG) หรือไฟล์ Excel / CSV');
+      setOcr(list.some(isPicture));
+      const pic = list.find(isPicture);
+      setPreview((old) => {
+        if (old) URL.revokeObjectURL(old);
+        return pic ? URL.createObjectURL(pic) : '';
+      });
       setPhase('reading');
       setError('');
       try {
         const r = await api.scanTracking(list);
         setResult({ pending: r.pending, shipments: r.shipments });
-        setRows(r.rows.map((x) => ({ ...x, picked: false })));
+        setRows(r.rows.map((x, i) => ({ ...x, picked: false, uid: `${Date.now()}-${i}` })));
         if (r.errors?.length) toast(`อ่านไม่ได้: ${r.errors.map((e) => e.filename).join(', ')}`, 'error');
         setPhase('review');
       } catch (e) {
@@ -60,20 +81,45 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
     read(firstFiles);
   }, [firstFiles, read]);
 
-  // Ctrl+V a screenshot while the panel is open
+  // while OCR reads the picture, a scan band sweeps over it (transitions-ui-generation `scan`);
+  // the runtime is loaded only the first time a picture is read
+  useEffect(() => {
+    if (phase !== 'reading' || !preview) return undefined;
+    let run;
+    let gone = false;
+    (async () => {
+      const img = scanned.current?.querySelector('img');
+      try {
+        await img?.decode();
+        await document.fonts.ready;
+        const { scan } = await import('../lib/vendor/ui-generation.js');
+        if (!gone && scanned.current) run = scan(scanned.current);
+      } catch {
+        /* the picture still shows; only the effect is skipped */
+      }
+    })();
+    return () => {
+      gone = true;
+      run?.cancel();
+    };
+  }, [phase, preview]);
+  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
+
+  // Ctrl+V a screenshot, or cells copied from Excel, while the panel is open
   useEffect(() => {
     const onPaste = (e) => {
       if (phase === 'reading' || saving) return;
-      const imgs = pastedImages(e);
-      if (!imgs.length) return;
+      const got = pastedFiles(e);
+      if (!got.length) return;
       e.preventDefault();
-      read(imgs);
+      read(got);
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
   }, [phase, saving, read]);
 
   const setRow = (i, patch) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const dropRow = (uid) => setRows((list) => list.filter((r) => r.uid !== uid));
   const toSave = rows.filter((r) => r.target && r.status !== 'exists');
   const count = (s) => rows.filter((r) => r.status === s).length;
 
@@ -103,12 +149,12 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
   }
 
   return (
-    <section className="leaf rise mb-5 overflow-hidden" aria-label="สแกนเลขพัสดุจากรูป">
+    <section className="leaf t-panel-slide mb-5 overflow-hidden" data-open={opened} aria-label="เพิ่มเลขพัสดุจากรูปหรือ Excel">
       <header className="flex items-start gap-3 border-b border-seam-soft px-5 py-4">
         <ScanText size={22} className="mt-0.5 shrink-0 text-cover-deep" />
         <div className="min-w-0 flex-1">
-          <h2 className="font-stamp text-[17px] font-bold text-cover-deep">สแกนเลขพัสดุจากรูป</h2>
-          <p className="text-sm text-mute">รูปตาราง สาขา · จำนวน · เลขพัสดุ · ขนส่ง (ภาพหน้าจอหรือรูปถ่ายตรง ๆ) หรือไฟล์ Excel / CSV ระบบจับคู่สาขากับใบ Inv ที่รอเลขให้</p>
+          <h2 className="font-stamp text-[17px] font-bold text-cover-deep">เพิ่มเลขพัสดุจากรูปหรือ Excel</h2>
+          <p className="text-sm text-mute">ตาราง สาขา · จำนวน · เลขพัสดุ · ขนส่ง จากไฟล์ Excel / CSV, เซลล์ที่คัดลอกจาก Excel หรือรูป (ภาพหน้าจอหรือรูปถ่ายตรง ๆ) ระบบจับคู่สาขากับใบ Inv ที่รอเลขให้</p>
         </div>
         <button type="button" className="btn btn-ghost min-h-9 px-2 py-1" onClick={onClose} aria-label="ปิด" disabled={saving}>
           <X size={18} />
@@ -129,9 +175,9 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
             className="flex w-full flex-col items-center gap-3 rounded-[10px] border-2 border-dashed border-seam bg-wash/50 px-6 py-10 text-center hover:border-cover-deep"
           >
             <ImageUp size={30} className="text-cover-deep" />
-            <span className="font-semibold text-cover-deep">เลือกรูป หรือลากรูปมาวางที่นี่</span>
+            <span className="font-semibold text-cover-deep">เลือกไฟล์ Excel / CSV หรือรูป หรือลากมาวางที่นี่</span>
             <span className="flex items-center gap-1.5 text-sm text-mute">
-              <ClipboardPaste size={15} /> แคปหน้าจอแล้วกด Ctrl+V ได้เลย
+              <ClipboardPaste size={15} /> คัดลอกเซลล์จาก Excel หรือแคปหน้าจอ แล้วกด Ctrl+V ได้เลย
             </span>
           </button>
           {error && (
@@ -143,12 +189,19 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
         </div>
       )}
 
+      {phase === 'reading' && preview && (
+        <div className="px-5 pt-5">
+          <div ref={scanned} className="mx-auto w-fit overflow-hidden rounded-[12px] border border-seam bg-paper">
+            <img src={preview} alt="รูปที่กำลังอ่าน" className="block max-h-[300px] w-auto max-w-full object-contain" />
+          </div>
+        </div>
+      )}
       {phase === 'reading' && (
         <div className="flex items-center gap-3 px-5 py-10 text-mute" aria-busy="true">
           <LoaderCircle size={22} className="animate-spin text-cover-deep" />
           <span>
-            <span className="block font-semibold text-ink">กำลังอ่านรูป…</span>
-            <span className="text-sm">ครั้งแรกอาจนานกว่าปกติ เพราะต้องโหลดข้อมูลภาษาไทย (ครั้งเดียว)</span>
+            <span className="block font-semibold text-ink">{ocr ? 'กำลังอ่านรูป…' : 'กำลังอ่านไฟล์…'}</span>
+            {ocr && <span className="text-sm">ครั้งแรกอาจนานกว่าปกติ เพราะต้องโหลดข้อมูลภาษาไทย (ครั้งเดียว)</span>}
           </span>
         </div>
       )}
@@ -161,24 +214,36 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
             {count('guess') > 0 && <span className="text-warn">เดา {count('guess')}</span>}
             {count('unknown') > 0 && <span className="text-danger">ต้องเลือกสาขาเอง {count('unknown')}</span>}
             {count('exists') > 0 && <span className="text-mute">มีอยู่แล้ว {count('exists')}</span>}
-            <span className="text-mute">ตรวจเลขพัสดุกับรูปอีกครั้งก่อนบันทึก</span>
+            <span className="text-mute">{ocr ? 'ตรวจเลขพัสดุกับรูปอีกครั้งก่อนบันทึก · ' : ''}แถวที่ไม่ต้องการกดถังขยะลบออกได้</span>
           </div>
+          {!result.pending.length && !result.shipments.length && (
+            <p role="status" className="mx-5 mb-3 flex items-start gap-2 rounded-[10px] bg-gold-soft px-4 py-2.5 text-sm text-ink">
+              <CircleAlert size={18} className="mt-0.5 shrink-0 text-warn" />
+              <span>
+                ยังไม่มีใบ Inv ที่รอเลขพัสดุ (และไม่มีรอบส่งใน 14 วันนี้) เลยยังไม่มีสาขาให้บันทึก
+                — กด <b>นำเข้าใบ Inv</b> ของรอบนี้ก่อน แล้วเพิ่มไฟล์นี้อีกครั้ง
+              </span>
+            </p>
+          )}
           <div className="overflow-x-auto border-t border-seam-soft">
             <table className="w-full min-w-[720px] text-[14px]">
               <thead className="bg-wash/60 text-left text-[13px] text-mute">
                 <tr>
                   <th className="w-10 px-3 py-2 text-center font-semibold">#</th>
-                  <th className="px-3 py-2 font-semibold">ชื่อในรูป</th>
+                  <th className="px-3 py-2 font-semibold">ชื่อในไฟล์</th>
                   <th className="px-3 py-2 font-semibold">เลขพัสดุ</th>
                   <th className="px-3 py-2 font-semibold">บันทึกให้สาขา</th>
                   <th className="px-3 py-2 font-semibold">ผล</th>
+                  <th className="w-12 px-2 py-2">
+                    <span className="sr-only">ลบแถว</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => {
                   const chip = r.status === 'exists' ? CHIP.exists : !r.target ? (r.picked ? CHIP.skip : CHIP.unknown) : r.picked ? CHIP.picked : CHIP[r.status] || CHIP.sure;
                   return (
-                    <tr key={i} className={['border-t border-seam-soft', r.status === 'exists' ? 'text-mute' : ''].join(' ')}>
+                    <tr key={r.uid} className={['border-t border-seam-soft', r.status === 'exists' ? 'text-mute' : ''].join(' ')}>
                       <td className="num px-3 py-1.5 text-center text-mute">{i + 1}</td>
                       <td className="px-3 py-1.5">
                         {r.name || <span className="text-faint">—</span>}
@@ -231,6 +296,18 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
                         </span>
                         {r.status === 'exists' && <span className="ml-2 text-[13px]">{r.why}</span>}
                       </td>
+                      <td className="px-2 py-1.5 text-center">
+                        <button
+                          type="button"
+                          className="btn btn-ghost min-h-9 px-2 py-1 text-mute hover:text-danger"
+                          onClick={() => dropRow(r.uid)}
+                          disabled={saving}
+                          aria-label={`ลบแถว ${i + 1} (${r.tracking}) ออกจากรายการ`}
+                          title="ลบแถวนี้ออก (ไม่บันทึก)"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
@@ -243,12 +320,13 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
             </p>
           )}
           <footer className="flex flex-wrap items-center gap-2 px-5 py-4">
+            {!rows.length && <span className="text-mute">ลบออกหมดแล้ว ไม่มีอะไรให้บันทึก</span>}
             <button type="button" className="btn btn-primary" disabled={saving || !toSave.length} onClick={save}>
               {saving ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />}
               บันทึก {num(toSave.length)} เลข
             </button>
             <button type="button" className="btn btn-outline" disabled={saving} onClick={() => (setPhase('pick'), setRows([]), setError(''))}>
-              สแกนรูปอื่น
+              อ่านไฟล์อื่น
             </button>
             <span className="text-sm text-mute">เลขของสาขาเดียวกันรวมเป็นรอบส่งเดียว · ชื่อที่เลือกเองจะจำไว้ใช้ครั้งหน้า</span>
           </footer>

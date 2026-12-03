@@ -22,6 +22,7 @@ import {
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { num, thaiDayHeading, thaiShort, todayISO } from '../lib/thai.js';
+import { Reveal, SkeletonLeaf } from '../components/motion.jsx';
 import { PageHeader, Strip } from '../components/ui.jsx';
 
 const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
@@ -96,7 +97,7 @@ function SlipThumb({ slip, onOpen, size = 'sm' }) {
       onClick={onOpen}
       title={slip.file_name}
       aria-label={`ดูสลิป ${slip.file_name}`}
-      className={[cls, 'grid shrink-0 place-items-center overflow-hidden rounded-md border border-seam bg-white transition-colors hover:border-cover-deep'].join(' ')}
+      className={[cls, 'grid shrink-0 place-items-center overflow-hidden rounded-md border border-seam bg-paper transition-colors hover:border-cover-deep'].join(' ')}
     >
       {slip.image ? (
         <img src={slip.url} alt="" loading="lazy" className="size-full object-cover" />
@@ -176,7 +177,7 @@ function Lightbox({ slips, index, onClose, onIndex }) {
   }, [index, slips.length, onClose, onIndex]);
   if (!slip) return null;
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`สลิป ${slip.file_name}`} className="fixed inset-0 z-50 grid grid-rows-[auto_1fr] bg-[rgb(8_24_38/0.92)] p-4 text-white" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={`สลิป ${slip.file_name}`} className="fixed inset-0 z-50 grid grid-rows-[auto_1fr] bg-[rgb(20_28_14/0.92)] p-4 text-white" onClick={onClose}>
       <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
         <span className="min-w-0 flex-1 truncate">
           {slip.file_name}
@@ -286,7 +287,7 @@ function SaleForm({ initial, onSubmit, onCancel, submitLabel }) {
         </label>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-seam bg-white">
+      <div className="overflow-x-auto rounded-lg border border-seam bg-paper">
         <table className="w-full min-w-[720px] text-[14px]">
           <thead className="bg-wash text-left text-[13px] text-mute">
             <tr>
@@ -389,7 +390,7 @@ function SaleDetail({ sale, onChange, onDeleted, onView, onMoved }) {
           />
         ) : (
           <>
-            <div className="overflow-x-auto rounded-lg border border-seam bg-white">
+            <div className="overflow-x-auto rounded-lg border border-seam bg-paper">
               <table className="w-full min-w-[620px] text-[14px]">
                 <thead className="bg-wash text-left text-[13px] text-mute">
                   <tr>
@@ -488,11 +489,11 @@ function SaleDetail({ sale, onChange, onDeleted, onView, onMoved }) {
           <AttachSlip sale={sale} onChange={onChange} />
         </div>
         {sale.slips.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-seam bg-white/70 px-3 py-4 text-center text-[14px] text-mute">ยังไม่มีสลิป ลากรูปสลิปมาวางที่บิลนี้ หรือกด "แนบสลิป"</p>
+          <p className="rounded-lg border border-dashed border-seam bg-paper/70 px-3 py-4 text-center text-[14px] text-mute">ยังไม่มีสลิป ลากรูปสลิปมาวางที่บิลนี้ หรือกด "แนบสลิป"</p>
         ) : (
           <ul className="grid gap-2">
             {sale.slips.map((sl, i) => (
-              <li key={sl.id} className="flex items-center gap-3 rounded-lg border border-seam bg-white p-2">
+              <li key={sl.id} className="flex items-center gap-3 rounded-lg border border-seam bg-paper p-2">
                 <SlipThumb slip={sl} size="lg" onOpen={() => onView(sale.slips, i)} />
                 <div className="grid min-w-0 flex-1 gap-1.5">
                   <span className="truncate text-[13px] text-mute" title={sl.file_name}>{sl.file_name}</span>
@@ -718,22 +719,22 @@ function PrintDay({ day }) {
   if (!day) return null;
   const t = day.totals;
   const H = ['#', 'เวลา', 'เลขที่ใบเสร็จ', 'ชื่อผู้ซื้อ', 'รายการสินค้า', 'จำนวน', 'ราคา/หน่วย', 'ส่วนลด', 'จำนวนเงิน', 'ยอดสุทธิ', 'สลิป'];
-  const cell = (i) => ({ padding: '3px 6px', textAlign: i >= 5 && i <= 9 ? 'right' : 'left', border: '1px solid #DCE3E3', verticalAlign: 'top', fontVariantNumeric: 'tabular-nums' });
+  const cell = (i) => ({ padding: '3px 6px', textAlign: i >= 5 && i <= 9 ? 'right' : 'left', border: '1px solid #E3DCC6', verticalAlign: 'top', fontVariantNumeric: 'tabular-nums' });
   const be = (iso) => {
     const [y, m, d] = iso.split('-');
     return `${d}/${m}/${Number(y) + 543}`;
   };
   return createPortal(
-    <div className="print-only" style={{ fontFamily: 'Anuphan, Tahoma, sans-serif', color: '#1D1416' }}>
-      <h1 style={{ fontSize: 18, fontWeight: 700, color: '#005A9C', margin: '0 0 6px' }}>สรุปยอดขายประจำวันที่ {be(day.date)}</h1>
+    <div className="print-only" style={{ fontFamily: 'Anuphan, Tahoma, sans-serif', color: '#2D2F22' }}>
+      <h1 style={{ fontSize: 18, fontWeight: 700, color: '#3F5D34', margin: '0 0 6px' }}>สรุปยอดขายประจำวันที่ {be(day.date)}</h1>
       <p style={{ margin: '0 0 10px', fontSize: 12 }}>
-        จำนวนบิล <b>{t.bills}</b> · จำนวนชิ้น <b>{qtyText(t.qty)}</b> · ส่วนลดรวม <b>{baht(t.discount)}</b> · <span style={{ background: '#FFCC00', padding: '1px 6px' }}>ยอดสุทธิรวม <b>{baht(t.net)}</b></span>
+        จำนวนบิล <b>{t.bills}</b> · จำนวนชิ้น <b>{qtyText(t.qty)}</b> · ส่วนลดรวม <b>{baht(t.discount)}</b> · <span style={{ background: '#E9B949', padding: '1px 6px' }}>ยอดสุทธิรวม <b>{baht(t.net)}</b></span>
       </p>
       <table>
         <thead>
           <tr>
             {H.map((h, i) => (
-              <th key={h} style={{ padding: '5px 6px', textAlign: i >= 5 && i <= 9 ? 'right' : 'left', border: '1px solid #C9D3D3' }}>{h}</th>
+              <th key={h} style={{ padding: '5px 6px', textAlign: i >= 5 && i <= 9 ? 'right' : 'left', border: '1px solid #D6CDB1' }}>{h}</th>
             ))}
           </tr>
         </thead>
@@ -745,21 +746,21 @@ function PrintDay({ day }) {
             if (billDisc > 0.005) lines.push({ name: 'ส่วนลดท้ายบิล', qty: '', price: '', disc: baht(billDisc), amount: baht(-billDisc) });
             if (!lines.length) lines.push({ name: '(ไม่มีรายการ)', qty: '', price: '', disc: '', amount: baht(s.net) });
             return lines.map((l, i) => (
-              <tr key={`${s.id}-${i}`} style={{ background: n % 2 ? '#F4F7F7' : undefined }}>
+              <tr key={`${s.id}-${i}`} style={{ background: n % 2 ? '#F7F3E6' : undefined }}>
                 {[i ? '' : n + 1, i ? '' : s.time, i ? '' : s.receipt_no, i ? '' : s.buyer, l.name, l.qty, l.price, l.disc, l.amount, i ? '' : baht(s.net), i ? '' : s.slips.length ? `${s.slips.length} รูป` : 'ไม่มีสลิป'].map((v, c) => (
                   <td key={c} style={{ ...cell(c), fontWeight: c === 9 ? 700 : 400 }}>{v}</td>
                 ))}
               </tr>
             ));
           })}
-          <tr style={{ fontWeight: 700, color: '#005A9C' }}>
-            <td colSpan={5} style={{ ...cell(0), borderTop: '2px solid #005A9C' }}>รวม {t.bills} บิล</td>
-            <td style={{ ...cell(5), borderTop: '2px solid #005A9C' }}>{qtyText(t.qty)}</td>
-            <td style={{ ...cell(6), borderTop: '2px solid #005A9C' }} />
-            <td style={{ ...cell(7), borderTop: '2px solid #005A9C' }}>{baht(t.discount)}</td>
-            <td style={{ ...cell(8), borderTop: '2px solid #005A9C' }}>{baht(t.net)}</td>
-            <td style={{ ...cell(9), borderTop: '2px solid #005A9C' }}>{baht(t.net)}</td>
-            <td style={{ ...cell(10), borderTop: '2px solid #005A9C' }}>{t.noSlip ? `ไม่มีสลิป ${t.noSlip}` : 'ครบ'}</td>
+          <tr style={{ fontWeight: 700, color: '#3F5D34' }}>
+            <td colSpan={5} style={{ ...cell(0), borderTop: '2px solid #3F5D34' }}>รวม {t.bills} บิล</td>
+            <td style={{ ...cell(5), borderTop: '2px solid #3F5D34' }}>{qtyText(t.qty)}</td>
+            <td style={{ ...cell(6), borderTop: '2px solid #3F5D34' }} />
+            <td style={{ ...cell(7), borderTop: '2px solid #3F5D34' }}>{baht(t.discount)}</td>
+            <td style={{ ...cell(8), borderTop: '2px solid #3F5D34' }}>{baht(t.net)}</td>
+            <td style={{ ...cell(9), borderTop: '2px solid #3F5D34' }}>{baht(t.net)}</td>
+            <td style={{ ...cell(10), borderTop: '2px solid #3F5D34' }}>{t.noSlip ? `ไม่มีสลิป ${t.noSlip}` : 'ครบ'}</td>
           </tr>
         </tbody>
       </table>
@@ -980,9 +981,8 @@ export default function SalesPage() {
         />
       )}
 
-      {!data ? (
-        <div className="leaf h-64 animate-pulse bg-white/60" aria-busy="true" />
-      ) : data.days.length === 0 ? (
+      <Reveal ready={!!data} skeleton={<SkeletonLeaf rows={6} />}>
+        {!data ? null : data.days.length === 0 ? (
         <button
           type="button"
           onClick={() => input.current.click()}
@@ -1023,6 +1023,7 @@ export default function SalesPage() {
           ))}
         </div>
       )}
+      </Reveal>
 
       {viewer && <Lightbox slips={viewer.slips} index={viewer.index} onClose={() => setViewer(null)} onIndex={(index) => setViewer((v) => ({ ...v, index }))} />}
       <PrintDay day={printDay} />

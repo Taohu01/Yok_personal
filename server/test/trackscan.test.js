@@ -11,7 +11,8 @@ process.env.YOK_DB = ':memory:';
 process.env.YOK_FILES = join(dir, 'files');
 const { rowsFromText, rowsFromGrid, normName, similarity } = await import('../parse/trackSheet.js');
 const { saveInvoices, view } = await import('../tracking.js');
-const { plan, apply } = await import('../trackScan.js');
+const { plan, apply, readFiles } = await import('../trackScan.js');
+const XLSX = await import('xlsx');
 
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -43,6 +44,29 @@ test('reads rows off a spreadsheet', () => {
     ['', '', '', '', '', ''],
   ]);
   assert.deepEqual(rows.map((r) => [r.name, r.tracking, r.amount]), [['หนองบัว', '800000000301', '23']]);
+});
+
+test('reads an Excel file (every sheet, numbers stored as numbers) and cells pasted from Excel', async () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['สรุปค่าส่ง'], ['รวม', 1000]]), 'สรุป');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['สาขา', 'จำนวน', 'เลขพัสดุ', 'ขนส่ง', 'วันที่ส่ง', 'ค่าส่ง'],
+    ['ทุ่งทอง', 1, 800000000501, 'J&T', '03/12/2569', 25],
+    [' ภูผา ท่าเรือ', 1, 800000000502, 'J&T', 46359, 55],
+  ]), 'ขนส่ง');
+  const xlsx = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  const paste = Buffer.from(['ลําธาร\t1\t800000000601\tJ&T\t03/12/2569\t73', 'บ้านใหม่\t1\t800000000602\tJ&T\t03/12/2569\t35', ''].join('\r\n'));
+  const { rows, errors } = await readFiles([
+    { originalname: 'sheet.xlsx', mimetype: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx },
+    { originalname: 'paste.txt', mimetype: 'text/plain', buffer: paste },
+  ]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(rows.map((r) => [r.name, r.tracking]), [
+    ['ทุ่งทอง', '800000000501'],
+    ['ภูผา ท่าเรือ', '800000000502'],
+    ['ลําธาร', '800000000601'],
+    ['บ้านใหม่', '800000000602'],
+  ]);
 });
 
 test('names compare the way OCR gets them wrong', () => {

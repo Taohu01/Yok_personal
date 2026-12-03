@@ -24,9 +24,10 @@ import {
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { num, thaiShort, todayISO } from '../lib/thai.js';
+import { Reveal, SkeletonLeaf } from '../components/motion.jsx';
 import { PageHeader, SearchBox, Segmented, Strip } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
-import TrackScan, { isScanFile, pastedImages } from '../components/TrackScan.jsx';
+import TrackScan, { isScanFile, pastedFiles } from '../components/TrackScan.jsx';
 
 const STATE = {
   new: { label: 'ยังไม่ได้ดู', cls: 'bg-wash-deep text-mute' },
@@ -162,7 +163,7 @@ function InvoiceRow({ v, hit, actions, defaultOpen }) {
         <span className="ml-auto flex items-center gap-1">{actions}</span>
       </div>
       {open && (
-        <div className="mx-4 mb-3 rounded-lg border border-seam bg-white">
+        <div className="mx-4 mb-3 rounded-lg border border-seam bg-paper">
           <Items items={v.items} hit={hit} />
         </div>
       )}
@@ -317,7 +318,7 @@ function NoteLine({ note, onSave }) {
 
 function ParcelLine({ p, onState, onDelete }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-seam bg-white px-3 py-2">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-seam bg-paper px-3 py-2">
       <a
         href={jtUrl([p.tracking])}
         target="_blank"
@@ -357,14 +358,15 @@ export default function TrackingPage() {
     api.tracking().then(setData, (e) => toast(e.message, 'error'));
   }, [toast]);
 
-  // a screenshot pasted anywhere on the page opens the scan (the open panel handles its own pastes)
+  // a screenshot or cells copied from Excel, pasted anywhere on the page, open the scan
+  // (the open panel handles its own pastes)
   useEffect(() => {
     if (scan) return undefined;
     const onPaste = (e) => {
-      const imgs = pastedImages(e);
-      if (!imgs.length) return;
+      const got = pastedFiles(e);
+      if (!got.length) return;
       e.preventDefault();
-      setScan(imgs);
+      setScan(got);
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
@@ -488,8 +490,8 @@ export default function TrackingPage() {
         >
           <div className="pointer-events-none flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-gold px-12 py-10 text-center text-white">
             <FileUp size={40} className="text-gold" />
-            <p className="font-stamp text-2xl font-bold">วางใบ Inv (PDF) หรือรูปตารางเลขพัสดุ</p>
-            <p className="text-cover-mute">ใบ Inv นำเข้าเลย · รูปตารางจะอ่านเลขพัสดุให้ตรวจก่อนบันทึก</p>
+            <p className="font-stamp text-2xl font-bold">วางใบ Inv (PDF) หรือตารางเลขพัสดุ (Excel / รูป)</p>
+            <p className="text-cover-mute">ใบ Inv นำเข้าเลย · ตารางเลขพัสดุจะอ่านให้ตรวจก่อนบันทึก</p>
           </div>
         </div>
       )}
@@ -499,9 +501,9 @@ export default function TrackingPage() {
           {busy === 'upload' ? <LoaderCircle size={18} className="animate-spin" /> : <FileText size={18} />}
           {busy === 'upload' ? 'กำลังอ่านใบ Inv…' : 'นำเข้าใบ Inv'}
         </button>
-        <button type="button" className="btn btn-outline" disabled={!!scan} onClick={() => setScan([])} title="อ่านเลขพัสดุจากรูปตาราง (หรือกด Ctrl+V วางภาพหน้าจอ)">
+        <button type="button" className="btn btn-outline" disabled={!!scan} onClick={() => setScan([])} title="อ่านเลขพัสดุจากไฟล์ Excel / CSV หรือรูปตาราง (หรือกด Ctrl+V วางเซลล์ที่คัดลอกจาก Excel / ภาพหน้าจอ)">
           <ScanText size={18} />
-          สแกนเลขพัสดุจากรูป
+          เพิ่มเลขพัสดุจาก Excel / รูป
         </button>
         <JtLinks codes={openCodes} label="เปิดเว็บ J&T" />
         <input ref={input} type="file" accept=".pdf" multiple className="sr-only" tabIndex={-1} onChange={(e) => (importFiles(e.target.files), (e.target.value = ''))} />
@@ -582,9 +584,8 @@ export default function TrackingPage() {
         </div>
       </div>
 
-      {!data ? (
-        <div className="leaf h-64 animate-pulse bg-white/60" aria-busy="true" />
-      ) : !data.pending.length && !data.shipments.length ? (
+      <Reveal ready={!!data} skeleton={<SkeletonLeaf rows={6} />}>
+        {!data ? null : !data.pending.length && !data.shipments.length ? (
         <button type="button" onClick={() => input.current.click()} className="flex w-full flex-col items-center gap-4 rounded-[10px] border-2 border-dashed border-seam bg-leaf px-6 py-14 text-center hover:border-cover-deep">
           <span className="grid size-14 place-items-center rounded-full bg-cover text-gold">
             <Truck size={26} />
@@ -613,7 +614,7 @@ export default function TrackingPage() {
                       <div className="min-w-0 flex-1">
                         <h3 className="text-[18px] leading-tight font-bold">{g.customer_name || 'ไม่ระบุสาขา'}</h3>
                         <span className="num text-sm text-mute">
-                          {g.customer_no && <span className="mr-2 rounded bg-white px-1.5 font-semibold text-cover-deep">{g.customer_no}</span>}
+                          {g.customer_no && <span className="mr-2 rounded bg-paper px-1.5 font-semibold text-cover-deep">{g.customer_no}</span>}
                           {num(g.invoices.length)} ใบ · {num(g.qty)} ชิ้น
                         </span>
                       </div>
@@ -735,6 +736,7 @@ export default function TrackingPage() {
           </section>
         </div>
       )}
+      </Reveal>
     </div>
   );
 }

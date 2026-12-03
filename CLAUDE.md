@@ -5,7 +5,7 @@
 ## สกิล
 
 สกิลของโปรเจกต์อยู่ที่ [.claude/skills/](.claude/skills/) — **อ่านรายการและวิธีเพิ่มสกิลจาก [.claude/skills/README.md](.claude/skills/README.md)**
-สกิลใหม่ (ไฟล์ `.skill`) แตกไว้ในโฟลเดอร์นั้นเท่านั้น ห้ามวางไว้ที่ root
+สกิลใหม่ลงในโฟลเดอร์นั้นเท่านั้น ห้ามวางไว้ที่ root: จาก GitHub ใช้ `npx skills add <owner>/<repo> -a claude-code -y` (จดเวอร์ชันใน `skills-lock.json`) · ไฟล์ `.skill` แตกไว้ในนั้น · ลงแล้วเพิ่มแถวในตารางของ README นั้นด้วย
 
 ## เลขเวอร์ชัน — ทุกครั้งที่ push
 

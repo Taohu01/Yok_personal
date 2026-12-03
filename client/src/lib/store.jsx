@@ -13,7 +13,10 @@ export function StoreProvider({ children }) {
   const toast = useCallback((message, tone = 'info') => {
     const id = ++tid.current;
     setToasts((t) => [...t, { id, message, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'error' ? 7000 : 3800);
+    const life = tone === 'error' ? 7000 : 3800;
+    // close first (the toast fades out over --toast-close), then drop it
+    setTimeout(() => setToasts((t) => t.map((x) => (x.id === id ? { ...x, closing: true } : x))), life);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), life + 300);
   }, []);
 
   const reloadCards = useCallback(async () => {

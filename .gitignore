@@ -15,3 +15,11 @@ server/test/fixtures/
 
 # Claude Code: personal settings stay on this machine (the skills folder is shared)
 .claude/settings.local.json
+
+# transitions.dev skills: reinstall with `npx skills install` (skills-lock.json); the licence forbids republishing the collection
+.claude/skills/transitions-dev/
+.claude/skills/transitions-polish/
+.claude/skills/transitions-ui-generation/
+
+# bughunt evidence screenshots stay on this machine (no screenshots in git)
+docs/qa/reports/*/

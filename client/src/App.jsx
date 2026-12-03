@@ -1,49 +1,59 @@
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
-import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive } from 'lucide-react';
 import { StoreProvider, useStore } from './lib/store.jsx';
 import { thaiShort, todayISO } from './lib/thai.js';
 import CardsPage from './pages/Cards.jsx';
 import StockPage from './pages/Stock.jsx';
 import SalesPage from './pages/Sales.jsx';
 import TrackingPage from './pages/Tracking.jsx';
+import HomePage from './pages/Home.jsx';
+import { SubtleNumber, useOpened } from './components/motion.jsx';
 
-function Seal({ size = 44 }) {
+/** The logo: a wooden plank sign hung on the rail. */
+function WoodSign({ compact = false }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="32" r="29" fill="none" stroke="#FFCC00" strokeWidth="2" />
-      <circle cx="32" cy="32" r="24.5" fill="none" stroke="#FFCC00" strokeWidth="0.9" strokeDasharray="1.6 2.4" />
-      <path
-        d="M22.5 23.5h8.5v17M31 31h6.5a4.5 4.5 0 0 1 4.5 4.5V40.5M22.5 40.5H42"
-        fill="none"
-        stroke="#FFCC00"
-        strokeWidth="2.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <div className={['wood-sign', compact ? 'wood-sign-sm' : ''].join(' ')}>
+      {/* flat planks: a wide board with a narrow one below it, a knot and two nails */}
+      <svg className="wood-sign-art" aria-hidden="true" focusable="false">
+        <rect width="100%" height="100%" fill="#9a6a3c" />
+        {!compact && (
+          <>
+            {/* the seam sits below the lettering, never through it */}
+            <rect y="84%" width="100%" height="16%" fill="#8e5d2f" />
+            <rect y="84%" width="100%" height="1.5" fill="#6f4724" />
+            <ellipse cx="17%" cy="92%" rx="5" ry="1.6" fill="#7f5129" />
+            <circle cx="10" cy="10" r="2.6" fill="#5c3a1c" />
+            <svg x="100%" overflow="visible">
+              <circle cx="-10" cy="10" r="2.6" fill="#5c3a1c" />
+            </svg>
+          </>
+        )}
+      </svg>
+      <span className="wood-sign-text">สมุดงาน</span>
+    </div>
   );
 }
 
 /** `short`: the label on phones, where four full names do not fit across the screen. */
-function NavItem({ to, icon: Icon, label, short = label, count }) {
+function NavItem({ to, end, icon: Icon, label, short = label, count }) {
   return (
     <NavLink
       to={to}
+      end={end}
       className={({ isActive }) =>
         [
-          'group relative flex items-center gap-3 py-2.5 pr-4 pl-5 font-semibold transition-colors',
-          'lg:mr-0 lg:rounded-l-[10px]',
-          'max-lg:shrink-0 max-lg:rounded-t-[10px] max-lg:px-4 max-sm:gap-2 max-sm:px-3 whitespace-nowrap',
+          'nav-pill group relative flex items-center gap-3 rounded-[14px] py-2.5 pr-4 pl-4 font-semibold',
+          'max-lg:shrink-0 max-lg:px-4 max-sm:gap-2 max-sm:px-3 whitespace-nowrap',
           isActive
-            ? "bg-page text-cover-deep"
-            : "text-cover-ink/85 hover:bg-cover-2 hover:text-cover-ink",
+            ? 'bg-leaf text-cover-deep shadow-[0_6px_14px_-8px_rgb(10_20_5/0.7)]'
+            : 'text-cover-ink/90 hover:bg-cover-ink/10 hover:text-cover-ink',
         ].join(' ')
       }
     >
       {({ isActive }) => (
         <>
-          <Icon size={19} strokeWidth={2} className={isActive ? "text-cover-deep" : "text-cover-mute group-hover:text-cover-ink"} />
+          <Icon size={20} strokeWidth={2} className={isActive ? 'text-cover-deep' : 'text-cover-mute group-hover:text-cover-ink'} />
           <span className="flex-1">
             <span className="sm:hidden">{short}</span>
             <span className="max-sm:hidden">{label}</span>
@@ -52,10 +62,10 @@ function NavItem({ to, icon: Icon, label, short = label, count }) {
             <span
               className={[
                 'num min-w-7 rounded-full px-2 text-center text-sm font-semibold',
-                isActive ? "bg-gold text-ink" : "bg-cover-3 text-cover-mute",
+                isActive ? 'bg-gold text-ink' : 'bg-cover-3 text-cover-mute',
               ].join(' ')}
             >
-              {count}
+              <SubtleNumber value={count} />
             </span>
           )}
         </>
@@ -64,23 +74,30 @@ function NavItem({ to, icon: Icon, label, short = label, count }) {
   );
 }
 
+function Toast({ t }) {
+  const open = useOpened();
+  const Icon = t.tone === 'error' ? CircleAlert : t.tone === 'ok' ? CircleCheck : Info;
+  return (
+    <div
+      role={t.tone === 'error' ? 'alert' : 'status'}
+      className={[
+        't-toast pointer-events-auto flex items-start gap-3 rounded-[14px] bg-cover px-4 py-3 text-cover-ink shadow-[0_14px_30px_-12px_rgb(20_30_12/0.6)]',
+        open && !t.closing ? 'is-open' : '',
+      ].join(' ')}
+    >
+      <Icon size={19} className={t.tone === 'error' ? 'mt-0.5 shrink-0 text-[#f5b9a8]' : 'mt-0.5 shrink-0 text-gold'} />
+      <span className="text-[15px] leading-snug">{t.message}</span>
+    </div>
+  );
+}
+
 function Toasts() {
   const { toasts } = useStore();
   return (
     <div aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2">
-      {toasts.map((t) => {
-        const Icon = t.tone === 'error' ? CircleAlert : t.tone === 'ok' ? CircleCheck : Info;
-        return (
-          <div
-            key={t.id}
-            role={t.tone === 'error' ? 'alert' : 'status'}
-            className="rise pointer-events-auto flex items-start gap-3 rounded-[10px] bg-cover px-4 py-3 text-cover-ink shadow-[0_12px_30px_-12px_rgb(0_40_70/0.6)]"
-          >
-            <Icon size={19} className={t.tone === "error" ? "mt-0.5 shrink-0 text-[#ffb8c4]" : "mt-0.5 shrink-0 text-gold"} />
-            <span className="text-[15px] leading-snug">{t.message}</span>
-          </div>
-        );
-      })}
+      {toasts.map((t) => (
+        <Toast key={t.id} t={t} />
+      ))}
     </div>
   );
 }
@@ -118,7 +135,7 @@ function UpdateBanner() {
   }, []);
   if (!stale) return null;
   return (
-    <div role="status" className="rise sticky top-0 z-40 mb-5 flex flex-wrap items-center gap-3 rounded-[10px] bg-gold px-4 py-2.5 text-ink shadow-leaf">
+    <div role="status" className="rise sticky top-0 z-40 mb-5 flex flex-wrap items-center gap-3 rounded-[14px] bg-gold px-4 py-2.5 text-ink shadow-leaf">
       <RefreshCw size={18} className="shrink-0" />
       <span className="flex-1 font-semibold">สมุดงานมีเวอร์ชันใหม่ หน้านี้ยังเป็นของเก่า</span>
       <button type="button" className="btn min-h-9 bg-cover px-4 py-1 text-cover-ink hover:bg-cover-2" onClick={() => window.location.reload()}>
@@ -142,33 +159,37 @@ function Shell() {
 
   return (
     <div className="app-shell min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
-      <aside className="on-cover sticky top-0 z-30 bg-cover text-cover-ink lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto lg:pt-7">
-        <div className="flex items-center gap-3 px-5 pt-3 pb-3 lg:px-6 lg:pt-0 lg:pb-8">
-          <Seal size={40} />
-          <div className="leading-tight">
-            <div className="flex items-baseline gap-2">
-              <span className="font-stamp text-[19px] font-bold text-cover-ink">สมุดงาน</span>
-              <span className="num text-[12px] text-cover-mute" title="เวอร์ชันของสมุดงาน">
-                v{__APP_VERSION__}
-              </span>
-            </div>
-            <div className="text-[13px] text-cover-mute">{thaiShort(todayISO())}</div>
+      <aside className="rail on-cover sticky top-0 z-30 bg-cover text-cover-ink lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto">
+        <div className="flex items-center gap-3 px-4 pt-3 pb-3 lg:flex-col lg:items-stretch lg:gap-2 lg:px-5 lg:pt-6 lg:pb-6">
+          <div className="lg:hidden">
+            <WoodSign compact />
+          </div>
+          <div className="max-lg:hidden">
+            <WoodSign />
+          </div>
+          <div className="text-[13px] leading-tight text-cover-mute lg:text-center">
+            {thaiShort(todayISO())} <span className="num">· v{__APP_VERSION__}</span>
           </div>
         </div>
-        <nav aria-label="หน้าหลัก" className="flex gap-1 overflow-x-auto px-3 [scrollbar-width:none] lg:flex-col lg:gap-1 lg:overflow-visible lg:pr-0 lg:pl-3">
+        <nav aria-label="หน้าหลัก" className="flex gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none] max-lg:pr-14 max-lg:[mask-image:linear-gradient(to_right,#000_72%,transparent)] lg:flex-col lg:gap-1.5 lg:overflow-visible lg:px-4 lg:pb-0">
+          <NavItem to="/" end icon={House} label="หน้าแรก" short="หน้าแรก" />
           <NavItem to="/cards" icon={NotebookPen} label="การ์ดงาน" short="การ์ด" count={doing} />
           <NavItem to="/stock" icon={Boxes} label="สต๊อกสินค้า" short="สต๊อก" count={latestQty} />
           <NavItem to="/sales" icon={ReceiptText} label="สรุปยอดรายวัน" short="ยอดขาย" count={salesToday?.bills || null} />
           <NavItem to="/tracking" icon={Truck} label="ติดตามสินค้า" short="ติดตาม" />
         </nav>
-        <p className="mx-6 mt-auto hidden pt-8 pb-6 text-[13px] leading-relaxed text-cover-mute lg:block">
-          บันทึกลงเครื่องนี้ในไฟล์ <span className="text-cover-ink">data/yok.db</span>
-          <br />
-          สำรองข้อมูลได้ด้วยการคัดลอกไฟล์นี้
-        </p>
+        <aside aria-label="สำรองข้อมูล" className="tip-box mx-4 mt-auto mb-5 hidden lg:block">
+          <div className="mb-1 flex items-center gap-2 font-stamp text-[15px] font-bold">
+            <HardDrive size={16} className="text-cover-mute" />
+            สำรองข้อมูล
+          </div>
+          <p className="text-[13px] leading-relaxed">
+            ทุกอย่างบันทึกลงเครื่องนี้ในไฟล์ <span className="font-semibold">data/yok.db</span> คัดลอกไฟล์นี้เก็บไว้ก็สำรองได้
+          </p>
+        </aside>
       </aside>
 
-      <main className="min-w-0 px-4 pt-6 pb-16 sm:px-6 lg:px-9 lg:pt-8">
+      <main className={['min-w-0 px-4 pb-16 sm:px-6 lg:px-9', pathname === '/' ? 'pt-0' : 'pt-6 lg:pt-8'].join(' ')}>
         <UpdateBanner />
         {loadError && (
           <div role="alert" className="mb-5 flex items-center gap-3 rounded-[10px] border border-danger/30 bg-danger-soft px-4 py-3 text-danger">
@@ -176,14 +197,17 @@ function Shell() {
             <span>{loadError}</span>
           </div>
         )}
+        {/* a new page settles in instead of snapping: masks the swap and the first data paint */}
+        <div key={pathname} className="page-enter">
         <Routes>
-          <Route path="/" element={<Navigate to="/cards" replace />} />
+          <Route path="/" element={<HomePage />} />
           <Route path="/cards" element={<CardsPage />} />
           <Route path="/stock" element={<StockPage />} />
           <Route path="/sales" element={<SalesPage />} />
           <Route path="/tracking" element={<TrackingPage />} />
-          <Route path="*" element={<Navigate to="/cards" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </div>
       </main>
       <Toasts />
     </div>

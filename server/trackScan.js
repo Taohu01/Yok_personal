@@ -2,7 +2,7 @@
 // Step 1 (scan) reads the rows and guesses the customer of each; nothing is saved.
 // Step 2 (apply) saves the rows the person confirmed: numbers of one customer go into one send-out.
 import { db } from './db.js';
-import { csvToGrid, excelToGrid, fileKind } from './parse/grid.js';
+import { csvToGrid, decodeText, excelGrids, fileKind } from './parse/grid.js';
 import { matchCustomer, normName, rowsFromGrid, rowsFromText } from './parse/trackSheet.js';
 import { isImage, ocrImage } from './ocr.js';
 import { addParcels, customerKey, ship, splitTrackings, view } from './tracking.js';
@@ -107,8 +107,11 @@ export async function readFiles(files) {
     const name = utf8Name(f);
     try {
       if (isImage(name, f.mimetype)) rows.push(...rowsFromText(await ocrImage(f.buffer)));
+      // cells copied from Excel and pasted: tab-separated text, no OCR needed
+      else if (/\.txt$/i.test(name)) rows.push(...rowsFromText(decodeText(f.buffer)));
       else if (fileKind(name) === 'csv') rows.push(...rowsFromGrid(csvToGrid(f.buffer)));
-      else if (fileKind(name) === 'excel') rows.push(...rowsFromGrid(excelToGrid(f.buffer)));
+      // every sheet: the courier sheet may not be the first one
+      else if (fileKind(name) === 'excel') for (const grid of excelGrids(f.buffer)) rows.push(...rowsFromGrid(grid));
       else errors.push({ filename: name, error: 'ใช้ได้เฉพาะรูป (PNG, JPG) หรือไฟล์ Excel / CSV' });
     } catch (e) {
       if (e.status === 503) throw e;
@@ -133,7 +136,7 @@ export function scanRoutes(app, upload) {
     if (!files.length) return fail(res, 400, 'ไม่ได้เลือกไฟล์');
     const { rows, errors } = await readFiles(files);
     if (!rows.length) {
-      return fail(res, 422, errors.length ? errors.map((e) => `${e.filename}: ${e.error}`).join(' · ') : 'ไม่พบเลขพัสดุในไฟล์ ลองใช้รูปที่ชัดกว่านี้ หรือครอปเฉพาะตาราง');
+      return fail(res, 422, errors.length ? errors.map((e) => `${e.filename}: ${e.error}`).join(' · ') : 'ไม่พบเลขพัสดุในไฟล์ (ต้องมีคอลัมน์เลขพัสดุ 10–16 หลัก) ถ้าเป็นรูป ลองใช้รูปที่ชัดกว่านี้ หรือครอปเฉพาะตาราง');
     }
     res.json({ ...plan(rows), errors });
   }));
