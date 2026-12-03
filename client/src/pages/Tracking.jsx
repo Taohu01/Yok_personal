@@ -570,7 +570,8 @@ export default function TrackingPage() {
         </button>
       ) : (
         <div className="grid gap-8">
-          {!byDate && pending.length > 0 && (
+          {/* waiting invoices have not gone out, so they stay off the "ถึงแล้ว" tab and the by-date view */}
+          {!byDate && show !== 'done' && pending.length > 0 && (
             <section aria-label="รอเลขพัสดุ">
               <h2 className="mb-3 flex items-center gap-3 font-stamp text-[18px] font-bold text-cover-deep">
                 รอเลขพัสดุ
@@ -618,7 +619,7 @@ export default function TrackingPage() {
 
           <section aria-label="รอบส่ง">
             <h2 className="mb-3 flex flex-wrap items-center gap-x-3 font-stamp text-[18px] font-bold text-cover-deep">
-              {byDate ? `ส่งวันที่ ${dateLabel}` : 'รอบส่ง'}
+              {byDate ? `ส่งวันที่ ${dateLabel}` : show === 'done' ? 'รอบส่งที่ถึงแล้ว' : show === 'active' ? 'รอบส่งที่ยังไม่ถึง' : 'รอบส่ง'}
               {byDate && shipments.length > 0 && (
                 <span className="num text-sm font-normal text-on-page-mute">
                   {num(shipments.length)} รอบส่ง · {num(dateTotal.customers)} สาขา · {num(dateTotal.invoices)} ใบ · {num(dateTotal.qty)} ชิ้น
