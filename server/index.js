@@ -10,9 +10,9 @@ import { isImeiGrid, parseImeiGrid } from './parse/imei.js';
 import { summarize, filterRows, attachImeis, colorsBySku } from './summary.js';
 import { toCsv, toXlsx, reportTitle, importDate } from './export.js';
 import { salesRoutes } from './sales.js';
+import { cardRoutes } from './cards.js';
 import { trackingRoutes } from './tracking.js';
 import { scanRoutes } from './trackScan.js';
-import { isDate } from './util.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,76 +24,7 @@ app.use(express.json({ limit: '1mb' }));
 const fail = (res, status, message) => res.status(status).json({ error: message });
 
 // ---------------------------------------------------------------- cards
-const cardOut = (c) => c && { ...c, tags: JSON.parse(c.tags || '[]') };
-const STATUSES = ['doing', 'done'];
-const PRIORITIES = ['high', 'mid', 'low'];
-
-function cardIn(body, partial = false) {
-  const out = {};
-  if (!partial || 'title' in body) {
-    const t = String(body.title ?? '').trim();
-    if (!t) throw new Error('กรุณาใส่หัวข้องาน');
-    out.title = t.slice(0, 200);
-  }
-  if (!partial || 'detail' in body) out.detail = String(body.detail ?? '').slice(0, 5000);
-  if (!partial || 'work_date' in body) {
-    const d = String(body.work_date ?? '');
-    if (!isDate(d)) throw new Error('วันที่ไม่ถูกต้อง');
-    out.work_date = d;
-  }
-  if (!partial || 'status' in body) {
-    out.status = STATUSES.includes(body.status) ? body.status : 'doing';
-  }
-  if (!partial || 'priority' in body) {
-    out.priority = PRIORITIES.includes(body.priority) ? body.priority : 'mid';
-  }
-  if (!partial || 'minutes' in body) {
-    const m = Math.round(Number(body.minutes) || 0);
-    out.minutes = Math.max(0, Math.min(m, 100000));
-  }
-  if (!partial || 'tags' in body) {
-    const tags = Array.isArray(body.tags) ? body.tags : [];
-    out.tags = JSON.stringify([...new Set(tags.map((t) => String(t).trim()).filter(Boolean))].slice(0, 12));
-  }
-  return out;
-}
-
-app.get('/api/cards', (req, res) => {
-  const rows = db.prepare('SELECT * FROM cards ORDER BY work_date DESC, id DESC').all();
-  res.json(rows.map(cardOut));
-});
-
-app.post('/api/cards', (req, res) => {
-  try {
-    const c = cardIn(req.body);
-    const r = db
-      .prepare('INSERT INTO cards (title, detail, work_date, status, priority, minutes, tags) VALUES (?,?,?,?,?,?,?)')
-      .run(c.title, c.detail, c.work_date, c.status, c.priority, c.minutes, c.tags);
-    res.status(201).json(cardOut(db.prepare('SELECT * FROM cards WHERE id = ?').get(r.lastInsertRowid)));
-  } catch (e) {
-    fail(res, 400, e.message);
-  }
-});
-
-app.patch('/api/cards/:id', (req, res) => {
-  try {
-    const c = cardIn(req.body, true);
-    const keys = Object.keys(c);
-    if (!keys.length) return fail(res, 400, 'ไม่มีข้อมูลให้แก้ไข');
-    const sql = `UPDATE cards SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = datetime('now','localtime') WHERE id = ?`;
-    const r = db.prepare(sql).run(...keys.map((k) => c[k]), Number(req.params.id));
-    if (!r.changes) return fail(res, 404, 'ไม่พบการ์ดนี้');
-    res.json(cardOut(db.prepare('SELECT * FROM cards WHERE id = ?').get(Number(req.params.id))));
-  } catch (e) {
-    fail(res, 400, e.message);
-  }
-});
-
-app.delete('/api/cards/:id', (req, res) => {
-  const r = db.prepare('DELETE FROM cards WHERE id = ?').run(Number(req.params.id));
-  if (!r.changes) return fail(res, 404, 'ไม่พบการ์ดนี้');
-  res.status(204).end();
-});
+cardRoutes(app, upload);
 
 // ---------------------------------------------------------------- stock imports
 const importOut = (i) =>

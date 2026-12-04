@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CalendarClock,
   Check,
   CircleDashed,
   Clock3,
+  ImagePlus,
   PenLine,
   Plus,
   Search,
@@ -13,9 +15,11 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
-import { duration, thaiDayHeading, thaiShort, todayISO } from '../lib/thai.js';
+import { duration, fromISO, thaiDayHeading, thaiShort, todayISO } from '../lib/thai.js';
 import { Reveal, SkeletonLeaf } from '../components/motion.jsx';
 import { PageHeader, SearchBox, Segmented } from '../components/ui.jsx';
+import { ThaiDateInput } from '../components/ThaiDate.jsx';
+import { Lightbox } from '../components/Lightbox.jsx';
 
 const PRIORITY = {
   high: { label: 'สูง', cls: 'bg-cover text-cover-ink border-cover' },
@@ -23,16 +27,106 @@ const PRIORITY = {
   low: { label: 'ต่ำ', cls: 'bg-wash text-mute border-seam' },
 };
 const BASE_TAGS = ['สต๊อก', 'ราคา', 'โอนสินค้า', 'ลูกค้า', 'เอกสาร'];
+const MAX_IMAGES = 12; // same limit as the server
+const IMAGE_ACCEPT = 'image/*,.heic,.heif';
+const isPicture = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name);
 
 const emptyDraft = () => ({
   title: '',
   detail: '',
   work_date: todayISO(),
+  due_date: '',
   status: 'doing',
   priority: 'mid',
   minutes: 0,
   tags: [],
+  images: [],
 });
+
+/** How the due date reads on a card: null when there is none. */
+export function dueInfo(card, today = todayISO()) {
+  if (!card.due_date) return null;
+  const days = Math.round((fromISO(card.due_date) - fromISO(today)) / 86400000);
+  const date = thaiShort(card.due_date);
+  if (card.status === 'done') return { tone: 'quiet', text: `กำหนด ${date}` };
+  if (days < 0) return { tone: 'late', text: `เลยกำหนด ${-days} วัน`, title: `ครบกำหนด ${date}` };
+  if (days === 0) return { tone: 'soon', text: 'ครบกำหนดวันนี้' };
+  if (days === 1) return { tone: 'soon', text: 'ครบกำหนดพรุ่งนี้' };
+  return { tone: 'quiet', text: `ครบกำหนด ${date}`, title: `อีก ${days} วัน` };
+}
+const DUE_CLS = {
+  late: 'bg-danger-soft text-danger border-danger/30',
+  soon: 'bg-gold-soft text-warn border-warn/30',
+  quiet: 'bg-paper text-mute border-seam',
+};
+const isLate = (c, today) => c.status !== 'done' && c.due_date && c.due_date < today;
+
+// ------------------------------------------------------------------ pictures
+function Thumb({ src, name, onOpen, onRemove, size = 'size-20' }) {
+  return (
+    <span className={['group relative shrink-0', size].join(' ')}>
+      <button
+        type="button"
+        onClick={onOpen}
+        title={name}
+        aria-label={`ดูรูป ${name}`}
+        className="block size-full overflow-hidden rounded-md border border-seam bg-wash transition-colors hover:border-cover-deep"
+      >
+        {src ? <img src={src} alt="" loading="lazy" className="size-full object-cover" /> : <span className="grid size-full place-items-center px-1 text-[11px] break-all text-mute">{name}</span>}
+      </button>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`เอารูป ${name} ออก`}
+          className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border border-seam bg-paper text-mute shadow-sm hover:border-danger hover:text-danger"
+        >
+          <X size={14} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** Pictures in the form: the card's saved ones (can be taken off) plus new ones waiting to upload. */
+function PicturePicker({ kept, onKeptChange, added, onAddedChange, onView }) {
+  const input = useRef();
+  const [over, setOver] = useState(false);
+  const room = MAX_IMAGES - kept.length - added.length;
+  return (
+    <div
+      onDragOver={(e) => (e.preventDefault(), setOver(true))}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        onAddedChange([...e.dataTransfer.files]);
+      }}
+      className={['flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-3 transition-colors', over ? 'border-cover-deep bg-cover/10' : 'border-seam'].join(' ')}
+    >
+      {kept.map((img, i) => (
+        <Thumb key={img.id} src={img.image ? img.url : null} name={img.file_name} onOpen={() => onView(i)} onRemove={() => onKeptChange(kept.filter((x) => x !== img))} />
+      ))}
+      {added.map((a) => (
+        <Thumb key={a.url} src={/\.hei[cf]$/i.test(a.file.name) ? null : a.url} name={a.file.name} onOpen={() => window.open(a.url, '_blank')} onRemove={() => onAddedChange(null, a)} />
+      ))}
+      {room > 0 && (
+        <button
+          type="button"
+          onClick={() => input.current.click()}
+          className="grid size-20 place-items-center rounded-md border border-dashed border-cover-deep/50 text-cover-deep hover:bg-cover/10"
+          aria-label="เพิ่มรูป"
+        >
+          <ImagePlus size={24} />
+        </button>
+      )}
+      <span className="text-sm text-faint">
+        {kept.length + added.length ? `${kept.length + added.length}/${MAX_IMAGES} รูป · ` : ''}กดปุ่ม ลากรูปมาวาง หรือกด Ctrl+V วางรูปที่ก๊อปไว้
+      </span>
+      <input ref={input} type="file" accept={IMAGE_ACCEPT} multiple className="sr-only" tabIndex={-1} onChange={(e) => (onAddedChange([...e.target.files]), (e.target.value = ''))} />
+    </div>
+  );
+}
 
 // ------------------------------------------------------------------ form
 function TagInput({ value, onChange, suggestions }) {
@@ -86,9 +180,29 @@ function CardForm({ initial, onSubmit, onCancel, submitLabel, suggestions, autoF
   const [d, setD] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [kept, setKept] = useState(initial.images || []);
+  const [added, setAdded] = useState([]); // [{ file, url }] — url is a local preview
+  const [viewing, setViewing] = useState(null);
   const set = (k) => (v) => setD((x) => ({ ...x, [k]: v }));
   const hours = Math.floor(d.minutes / 60);
   const mins = d.minutes % 60;
+
+  const previews = useRef([]);
+  previews.current = added;
+  useEffect(() => () => previews.current.forEach((a) => URL.revokeObjectURL(a.url)), []);
+
+  function changeAdded(files, drop) {
+    if (drop) {
+      URL.revokeObjectURL(drop.url);
+      return setAdded((list) => list.filter((a) => a !== drop));
+    }
+    const pics = files.filter(isPicture);
+    if (pics.length < files.length) setError('แนบได้เฉพาะไฟล์รูปภาพ');
+    const room = MAX_IMAGES - kept.length - added.length;
+    if (pics.length > room) setError(`การ์ดหนึ่งใบแนบรูปได้ไม่เกิน ${MAX_IMAGES} รูป`);
+    const next = pics.slice(0, Math.max(0, room)).map((file) => ({ file, url: URL.createObjectURL(file) }));
+    if (next.length) setAdded((list) => [...list, ...next]);
+  }
 
   async function submit(e) {
     e.preventDefault();
@@ -100,7 +214,11 @@ function CardForm({ initial, onSubmit, onCancel, submitLabel, suggestions, autoF
     setBusy(true);
     setError('');
     try {
-      await onSubmit(d);
+      const { images, ...fields } = d;
+      await onSubmit(fields, {
+        add: added.map((a) => a.file),
+        remove: (images || []).filter((img) => !kept.includes(img)).map((img) => img.id),
+      });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -113,7 +231,13 @@ function CardForm({ initial, onSubmit, onCancel, submitLabel, suggestions, autoF
       onSubmit={submit}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(e);
-        if (e.key === 'Escape' && onCancel) onCancel();
+        if (e.key === 'Escape' && onCancel && viewing === null) onCancel();
+      }}
+      onPaste={(e) => {
+        const files = [...e.clipboardData.files].filter(isPicture);
+        if (!files.length) return;
+        e.preventDefault();
+        changeAdded(files);
       }}
       className="grid gap-4"
     >
@@ -146,12 +270,16 @@ function CardForm({ initial, onSubmit, onCancel, submitLabel, suggestions, autoF
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[auto_auto_auto_1fr]">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[auto_auto_auto_auto_1fr]">
         <div>
           <label className="label" htmlFor="card-date">
             วันที่
           </label>
           <input id="card-date" type="date" value={d.work_date} onChange={(e) => set('work_date')(e.target.value)} className="field w-auto" required />
+        </div>
+        <div>
+          <span className="label">ครบกำหนด</span>
+          <ThaiDateInput value={d.due_date || ''} onChange={set('due_date')} label="วันครบกำหนด" placeholder="ไม่มีกำหนด" />
         </div>
         <div>
           <span className="label">สถานะ</span>
@@ -223,6 +351,12 @@ function CardForm({ initial, onSubmit, onCancel, submitLabel, suggestions, autoF
         <TagInput value={d.tags} onChange={set('tags')} suggestions={suggestions} />
       </div>
 
+      <div>
+        <span className="label">รูปภาพ</span>
+        <PicturePicker kept={kept} onKeptChange={setKept} added={added} onAddedChange={changeAdded} onView={setViewing} />
+      </div>
+      {viewing !== null && <Lightbox files={kept} index={viewing} onClose={() => setViewing(null)} onIndex={setViewing} />}
+
       {error && (
         <p role="alert" className="text-danger">
           {error}
@@ -249,10 +383,14 @@ function CardForm({ initial, onSubmit, onCancel, submitLabel, suggestions, autoF
 function WorkCard({ card, fresh, editing, onEdit, onCancelEdit, onSave, onToggle, onDelete, suggestions }) {
   const [confirming, setConfirming] = useState(false);
   const [open, setOpen] = useState(false);
+  const [viewing, setViewing] = useState(null);
   const timer = useRef();
   useEffect(() => () => clearTimeout(timer.current), []);
   const done = card.status === 'done';
   const long = card.detail.length > 160 || card.detail.split('\n').length > 3;
+  const due = dueInfo(card);
+  const images = card.images || [];
+  const SHOWN = 4;
 
   if (editing) {
     return (
@@ -294,6 +432,13 @@ function WorkCard({ card, fresh, editing, onEdit, onCancelEdit, onSave, onToggle
 
       <h3 className={['text-[16px] leading-snug font-semibold text-pretty', done ? 'text-mute' : 'text-ink'].join(' ')}>{card.title}</h3>
 
+      {due && (
+        <span title={due.title} className={['num inline-flex w-fit items-center gap-1.5 rounded-md border px-2 py-0.5 text-[13px] font-semibold', DUE_CLS[due.tone]].join(' ')}>
+          <CalendarClock size={14} />
+          {due.text}
+        </span>
+      )}
+
       {card.detail && (
         <div>
           <p className={['text-[15px] whitespace-pre-line text-mute', !open && long ? 'line-clamp-3' : ''].join(' ')}>{card.detail}</p>
@@ -304,6 +449,20 @@ function WorkCard({ card, fresh, editing, onEdit, onCancelEdit, onSave, onToggle
           )}
         </div>
       )}
+
+      {images.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {images.slice(0, SHOWN).map((img, i) => (
+            <Thumb key={img.id} src={img.image ? img.url : null} name={img.file_name} size="size-16" onOpen={() => setViewing(i)} />
+          ))}
+          {images.length > SHOWN && (
+            <button type="button" onClick={() => setViewing(SHOWN)} className="num grid size-16 place-items-center rounded-md border border-seam bg-wash font-semibold text-cover-deep hover:border-cover-deep" aria-label={`ดูรูปอีก ${images.length - SHOWN} รูป`}>
+              +{images.length - SHOWN}
+            </button>
+          )}
+        </div>
+      )}
+      {viewing !== null && <Lightbox files={images} index={viewing} onClose={() => setViewing(null)} onIndex={setViewing} />}
 
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-seam-soft pt-2.5 text-[13px] text-mute">
         {card.tags.map((t) => (
@@ -392,14 +551,16 @@ export default function CardsPage() {
       minToday: list.filter((c) => c.work_date === today).reduce((s, c) => s + c.minutes, 0),
       minWeek: list.filter((c) => c.work_date >= weekAgo && c.work_date <= today).reduce((s, c) => s + c.minutes, 0),
       done: list.filter((c) => c.status === 'done').length,
+      late: list.filter((c) => isLate(c, today)).length,
     };
   }, [cards]);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
+    const today = todayISO();
     return (cards || []).filter(
       (c) =>
-        (status === 'all' || c.status === status) &&
+        (status === 'all' || (status === 'late' ? isLate(c, today) : c.status === status)) &&
         (!tag || c.tags.includes(tag)) &&
         (!needle || `${c.title} ${c.detail} ${c.tags.join(' ')}`.toLowerCase().includes(needle)),
     );
@@ -414,19 +575,33 @@ export default function CardsPage() {
     return [...m.entries()];
   }, [filtered]);
 
-  async function create(d) {
-    const card = await api.createCard(d);
-    setCards((list) => [card, ...(list || [])].sort((a, b) => (a.work_date < b.work_date ? 1 : a.work_date > b.work_date ? -1 : b.id - a.id)));
-    setFreshId(card.id);
-    setComposing(false);
-    toast(`บันทึก "${card.title}" แล้ว`, 'ok');
+  const byDate = (a, b) => (a.work_date < b.work_date ? 1 : a.work_date > b.work_date ? -1 : b.id - a.id);
+
+  /** Pictures go up after the card is saved; a failed upload keeps the card and says so. */
+  async function syncPictures(card, { add = [], remove = [] }) {
+    try {
+      for (const id of remove) card = await api.deleteCardImage(id);
+      if (add.length) card = await api.addCardImages(card.id, add);
+      return { card, ok: true };
+    } catch (e) {
+      toast(`บันทึกการ์ดแล้ว แต่รูปมีปัญหา: ${e.message}`, 'error');
+      return { card, ok: false };
+    }
   }
 
-  async function save(id, d) {
-    const card = await api.updateCard(id, d);
-    setCards((list) => list.map((c) => (c.id === id ? card : c)).sort((a, b) => (a.work_date < b.work_date ? 1 : a.work_date > b.work_date ? -1 : b.id - a.id)));
+  async function create(d, pics) {
+    const { card, ok } = await syncPictures(await api.createCard(d), pics);
+    setCards((list) => [card, ...(list || [])].sort(byDate));
+    setFreshId(card.id);
+    setComposing(false);
+    if (ok) toast(`บันทึก "${card.title}" แล้ว`, 'ok');
+  }
+
+  async function save(id, d, pics) {
+    const { card, ok } = await syncPictures(await api.updateCard(id, d), pics);
+    setCards((list) => list.map((c) => (c.id === id ? card : c)).sort(byDate));
     setEditingId(null);
-    toast('แก้ไขการ์ดแล้ว', 'ok');
+    if (ok) toast('แก้ไขการ์ดแล้ว', 'ok');
   }
 
   async function toggle(card) {
@@ -467,6 +642,11 @@ export default function CardsPage() {
         <span>
           ค้าง <b className="font-semibold text-cover-deep">{stats.doing}</b>
         </span>
+        {stats.late > 0 && (
+          <button type="button" onClick={() => setStatus('late')} className="font-semibold text-danger underline-offset-2 hover:underline">
+            เลยกำหนด {stats.late}
+          </button>
+        )}
         <span>
           เสร็จวันนี้ <b className="font-semibold text-ink">{stats.doneToday}</b>
         </span>
@@ -503,6 +683,7 @@ export default function CardsPage() {
             { value: 'all', label: 'ทั้งหมด', count: cards?.length ?? 0 },
             { value: 'doing', label: 'กำลังทำ', count: stats.doing },
             { value: 'done', label: 'เสร็จแล้ว', count: stats.done },
+            ...(stats.late || status === 'late' ? [{ value: 'late', label: 'เลยกำหนด', count: stats.late }] : []),
           ]}
         />
         {topTags.length > 0 && (
@@ -580,7 +761,7 @@ export default function CardsPage() {
                       editing={c.id === editingId}
                       onEdit={() => setEditingId(c.id)}
                       onCancelEdit={() => setEditingId(null)}
-                      onSave={(d) => save(c.id, d)}
+                      onSave={(d, pics) => save(c.id, d, pics)}
                       onToggle={() => toggle(c)}
                       onDelete={() => remove(c)}
                       suggestions={suggestions}

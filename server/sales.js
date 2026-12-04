@@ -1,14 +1,12 @@
 // สรุปยอดรายวัน API: receipts (PDF, read automatically, editable), transfer slips, day summaries and exports.
-import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
-import { randomBytes } from 'node:crypto';
-import { db, filesDir } from './db.js';
+import { extname } from 'node:path';
+import { db } from './db.js';
+import { removeFile, saveFile, sendStored, utf8Name } from './files.js';
 import { parseReceiptPdf } from './parse/receipt.js';
 import { dayCsv, dayXlsx, dayTitle } from './salesExport.js';
 import { amount, isDate } from './util.js';
 
 const fail = (res, status, message) => res.status(status).json({ error: message });
-const utf8Name = (f) => Buffer.from(f.originalname, 'latin1').toString('utf8');
 const isISO = isDate;
 const round = (n) => Math.round(n * 100) / 100;
 
@@ -20,31 +18,6 @@ export function todayISO(d = new Date()) {
 const SLIP_EXT = /\.(jpe?g|png|webp|gif|bmp|heic|heif|pdf)$/i;
 const isPdf = (f) => /\.pdf$/i.test(utf8Name(f)) || f.mimetype === 'application/pdf';
 const isImage = (f) => (f.mimetype || '').startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(utf8Name(f));
-
-// ---------------------------------------------------------------- files
-function saveFile(kind, buf, originalName) {
-  const dir = join(filesDir, kind);
-  mkdirSync(dir, { recursive: true });
-  const ext = (extname(originalName) || '.bin').toLowerCase().replace(/[^.a-z0-9]/g, '');
-  const name = `${Date.now()}-${randomBytes(4).toString('hex')}${ext}`;
-  writeFileSync(join(dir, name), buf);
-  return `${kind}/${name}`;
-}
-/** A stored upload, or a clear 404 when it has been removed from disk. */
-function sendStored(res, rel, type, asciiName, name) {
-  const full = resolve(filesDir, rel);
-  if (!full.startsWith(resolve(filesDir)) || !existsSync(full)) {
-    return res.status(404).json({ error: 'ไม่พบไฟล์นี้ในเครื่องแล้ว (อาจถูกลบหรือย้ายออกจากโฟลเดอร์ data/files)' });
-  }
-  res.setHeader('Content-Disposition', `inline; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(name)}`);
-  res.type(type).sendFile(full);
-}
-
-function removeFile(rel) {
-  if (!rel) return;
-  const full = resolve(filesDir, rel);
-  if (full.startsWith(resolve(filesDir)) && existsSync(full)) rmSync(full, { force: true });
-}
 
 // ---------------------------------------------------------------- reading
 function slipOut(s) {

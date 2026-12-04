@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   CalendarDays,
   Check,
-  ChevronLeft,
   ChevronRight,
   CircleCheck,
   FileSpreadsheet,
@@ -24,6 +23,7 @@ import { useStore } from '../lib/store.jsx';
 import { num, thaiDayHeading, thaiShort, todayISO } from '../lib/thai.js';
 import { Reveal, SkeletonLeaf } from '../components/motion.jsx';
 import { PageHeader, Strip } from '../components/ui.jsx';
+import { Lightbox } from '../components/Lightbox.jsx';
 
 const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
 const isImage = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name);
@@ -160,59 +160,6 @@ function Flags({ sale }) {
         </span>
       )}
     </span>
-  );
-}
-
-// ------------------------------------------------------------------ slip viewer
-function Lightbox({ slips, index, onClose, onIndex }) {
-  const slip = slips[index];
-  useEffect(() => {
-    const key = (e) => {
-      if (e.key === 'Escape') onClose();
-      if (e.key === 'ArrowRight' && index < slips.length - 1) onIndex(index + 1);
-      if (e.key === 'ArrowLeft' && index > 0) onIndex(index - 1);
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [index, slips.length, onClose, onIndex]);
-  if (!slip) return null;
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`สลิป ${slip.file_name}`} className="fixed inset-0 z-50 grid grid-rows-[auto_1fr] bg-[rgb(20_28_14/0.92)] p-4 text-white" onClick={onClose}>
-      <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
-        <span className="min-w-0 flex-1 truncate">
-          {slip.file_name}
-          {slip.amount !== null && <span className="num text-gold"> · {baht(slip.amount)} บาท</span>}
-          {slips.length > 1 && <span className="num text-cover-mute"> · {index + 1}/{slips.length}</span>}
-        </span>
-        <a href={slip.url} target="_blank" rel="noreferrer" className="rounded-md px-3 py-1.5 text-sm font-semibold hover:bg-white/10">
-          เปิดไฟล์
-        </a>
-        <button type="button" onClick={onClose} aria-label="ปิด" className="grid size-10 place-items-center rounded-md hover:bg-white/10">
-          <X size={22} />
-        </button>
-      </div>
-      <div className="relative grid min-h-0 place-items-center" onClick={(e) => e.stopPropagation()}>
-        {slip.image ? (
-          <img src={slip.url} alt={`สลิป ${slip.file_name}`} className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" />
-        ) : (
-          <a href={slip.url} target="_blank" rel="noreferrer" className="flex flex-col items-center gap-3 rounded-xl bg-white/10 px-10 py-8 hover:bg-white/15">
-            <FileText size={44} className="text-gold" />
-            เปิด {slip.file_name}
-          </a>
-        )}
-        {index > 0 && (
-          <button type="button" onClick={() => onIndex(index - 1)} aria-label="สลิปก่อนหน้า" className="absolute left-0 grid size-12 place-items-center rounded-full bg-white/10 hover:bg-white/20">
-            <ChevronLeft size={26} />
-          </button>
-        )}
-        {index < slips.length - 1 && (
-          <button type="button" onClick={() => onIndex(index + 1)} aria-label="สลิปถัดไป" className="absolute right-0 grid size-12 place-items-center rounded-full bg-white/10 hover:bg-white/20">
-            <ChevronRight size={26} />
-          </button>
-        )}
-      </div>
-    </div>,
-    document.body,
   );
 }
 
@@ -1025,7 +972,7 @@ export default function SalesPage() {
       )}
       </Reveal>
 
-      {viewer && <Lightbox slips={viewer.slips} index={viewer.index} onClose={() => setViewer(null)} onIndex={(index) => setViewer((v) => ({ ...v, index }))} />}
+      {viewer && <Lightbox files={viewer.slips} noun="สลิป" caption={(sl) => sl.amount !== null && <span className="num text-gold"> · {baht(sl.amount)} บาท</span>} index={viewer.index} onClose={() => setViewer(null)} onIndex={(index) => setViewer((v) => ({ ...v, index }))} />}
       <PrintDay day={printDay} />
     </div>
   );

@@ -188,6 +188,20 @@ if (!importCols.includes('imei_file')) db.exec("ALTER TABLE imports ADD COLUMN i
 // status set by hand for a send-out that has a note but no tracking numbers ('' = กำลังส่ง)
 const shipmentCols = db.prepare('PRAGMA table_info(track_shipments)').all().map((c) => c.name);
 if (!shipmentCols.includes('state')) db.exec("ALTER TABLE track_shipments ADD COLUMN state TEXT NOT NULL DEFAULT ''");
+// การ์ดงาน: due date ('' = none) and pictures
+const cardCols = db.prepare('PRAGMA table_info(cards)').all().map((c) => c.name);
+if (!cardCols.includes('due_date')) db.exec("ALTER TABLE cards ADD COLUMN due_date TEXT NOT NULL DEFAULT ''");
+db.exec(`
+  CREATE TABLE IF NOT EXISTS card_images (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_id     INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    file_name   TEXT    NOT NULL,
+    file_path   TEXT    NOT NULL,
+    mime        TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS card_images_card ON card_images(card_id);
+`);
 
 /** Uploaded receipts and slips live here (data/ is not in git). */
 export const filesDir = process.env.YOK_FILES || join(dbPath === ':memory:' ? join(root, 'data') : dirname(dbPath), 'files');

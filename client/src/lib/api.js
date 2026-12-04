@@ -26,6 +26,12 @@ export const api = {
   createCard: (card) => request('/api/cards', { method: 'POST', body: JSON.stringify(card) }),
   updateCard: (id, patch) => request(`/api/cards/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteCard: (id) => request(`/api/cards/${id}`, { method: 'DELETE' }),
+  addCardImages: (id, files) => {
+    const fd = new FormData();
+    for (const f of files) fd.append('files', f);
+    return request(`/api/cards/${id}/images`, { method: 'POST', body: fd });
+  },
+  deleteCardImage: (id) => request(`/api/card-images/${id}`, { method: 'DELETE' }),
 
   imports: () => request('/api/imports'),
   /** Stock report(s) and/or an IMEI list; an IMEI list alone attaches to `importId`. */
