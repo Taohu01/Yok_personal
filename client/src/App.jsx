@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
-import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive, PawPrint } from 'lucide-react';
 import { StoreProvider, useStore } from './lib/store.jsx';
 import { thaiShort, todayISO } from './lib/thai.js';
 import CardsPage from './pages/Cards.jsx';
@@ -9,6 +9,8 @@ import SalesPage from './pages/Sales.jsx';
 import TrackingPage from './pages/Tracking.jsx';
 import HomePage from './pages/Home.jsx';
 import { SubtleNumber, useOpened } from './components/motion.jsx';
+import DeskCat from './components/cat/DeskCat.jsx';
+import { setCat, useCat } from './components/cat/settings.js';
 
 /** The logo: a wooden plank sign hung on the rail. */
 function WoodSign({ compact = false }) {
@@ -154,6 +156,7 @@ function Shell() {
     document.fonts?.ready.then(show); // Thai web fonts widen the tabs once they load
   }, [pathname]);
   const { cards, imports, salesToday, loadError } = useStore();
+  const cat = useCat();
   const doing = cards ? cards.filter((c) => c.status === 'doing').length : null;
   const latestQty = imports?.[0] ? imports[0].qty.toLocaleString('th-TH') : null;
 
@@ -167,8 +170,20 @@ function Shell() {
           <div className="max-lg:hidden">
             <WoodSign />
           </div>
-          <div className="text-[13px] leading-tight text-cover-mute lg:text-center">
-            {thaiShort(todayISO())} <span className="num">· v{__APP_VERSION__}</span>
+          <div className="flex items-center gap-1.5 text-[13px] leading-tight text-cover-mute lg:justify-center">
+            <span>
+              {thaiShort(todayISO())} <span className="num">· v{__APP_VERSION__}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setCat({ on: !cat.on })}
+              aria-pressed={cat.on}
+              aria-label="แมวบนจอ"
+              title={cat.on ? 'ซ่อนแมว' : 'เรียกแมวออกมา'}
+              className={['grid size-8 place-items-center rounded-full transition-colors', cat.on ? 'bg-cover-ink/15 text-cover-ink' : 'text-cover-mute hover:bg-cover-ink/10 hover:text-cover-ink'].join(' ')}
+            >
+              <PawPrint size={16} />
+            </button>
           </div>
         </div>
         <nav aria-label="หน้าหลัก" className="flex gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none] max-lg:pr-14 max-lg:[mask-image:linear-gradient(to_right,#000_72%,transparent)] lg:flex-col lg:gap-1.5 lg:overflow-visible lg:px-4 lg:pb-0">
@@ -189,7 +204,7 @@ function Shell() {
         </aside>
       </aside>
 
-      <main className={['min-w-0 px-4 pb-16 sm:px-6 lg:px-9', pathname === '/' ? 'pt-0' : 'pt-6 lg:pt-8'].join(' ')}>
+      <main className={['min-w-0 px-4 sm:px-6 lg:px-9', cat.on ? 'pb-32' : 'pb-16', pathname === '/' ? 'pt-0' : 'pt-6 lg:pt-8'].join(' ')}>
         <UpdateBanner />
         {loadError && (
           <div role="alert" className="mb-5 flex items-center gap-3 rounded-[10px] border border-danger/30 bg-danger-soft px-4 py-3 text-danger">
@@ -209,6 +224,7 @@ function Shell() {
         </Routes>
         </div>
       </main>
+      <DeskCat />
       <Toasts />
     </div>
   );
