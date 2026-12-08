@@ -200,6 +200,8 @@ export default function DailyPage() {
                 <span className="inline-flex items-center gap-1.5 text-ok">
                   <Check size={15} strokeWidth={2.6} /> บันทึกแล้ว {thaiStamp(saved.updated_at).split(' · ')[1]}
                 </span>
+              ) : summary?.dayOff ? (
+                <span className="text-mute">วันหยุดประจำ (พฤหัส) · ไม่เขียนก็ได้</span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 font-semibold text-danger">
                   <TriangleAlert size={15} /> {isToday ? 'วันนี้ยังไม่ได้เขียน' : 'วันนี้ไม่ได้เขียนไว้'}

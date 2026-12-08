@@ -49,7 +49,7 @@ test('a day brings together cards, sales and send-outs', () => {
 });
 
 test('the journal: one entry a day, typed by hand; missed days are noticed', () => {
-  assert.deepEqual(noteStatus('2026-12-10'), { today: '2026-12-10', written: false, missed: [] }, 'nothing written yet: nothing counts as missed');
+  assert.deepEqual(noteStatus('2026-12-10'), { today: '2026-12-10', written: false, dayOff: true, missed: [] }, 'nothing written yet: nothing counts as missed');
 
   saveNote('2026-12-07', 'วันแรก\r\nนับสต๊อกทดสอบ  \n\n');
   assert.equal(getNote('2026-12-07').body, 'วันแรก\nนับสต๊อกทดสอบ', 'line breaks kept, trailing space dropped');
@@ -57,7 +57,7 @@ test('the journal: one entry a day, typed by hand; missed days are noticed', () 
   saveNote('2026-12-09', 'ส่งของ 100% ให้สาขาทดสอบ (แก้แล้ว)');
   assert.equal(listNotes().length, 2, 'saving again updates the same day');
 
-  assert.deepEqual(noteStatus('2026-12-10'), { today: '2026-12-10', written: false, missed: ['2026-12-08'] });
+  assert.deepEqual(noteStatus('2026-12-10'), { today: '2026-12-10', written: false, dayOff: true, missed: ['2026-12-08'] });
   saveNote('2026-12-10', 'วันนี้');
   assert.equal(noteStatus('2026-12-10').written, true);
 
@@ -67,4 +67,13 @@ test('the journal: one entry a day, typed by hand; missed days are noticed', () 
   assert.equal(saveNote('2026-12-10', '   '), null, 'emptying removes the entry');
   assert.equal(noteStatus('2026-12-10').written, false);
   assert.throws(() => saveNote('10/12/2569', 'x'), /วันที่/);
+});
+
+test('Thursday is the weekly day off: never missed, no reminder', () => {
+  // 2026-12-07 is written (previous test). 2026-12-11 is a Friday, 2026-12-10 a Thursday.
+  const s = noteStatus('2026-12-11');
+  assert.equal(s.dayOff, false);
+  assert.ok(!s.missed.includes('2026-12-10'), 'the Thursday before is not missed');
+  assert.ok(s.missed.includes('2026-12-08'), 'a Tuesday still is');
+  assert.equal(noteStatus('2026-12-10').dayOff, true);
 });

@@ -25,7 +25,7 @@ export function useDailyReminder() {
   const { dailyStatus } = useStore();
   const now = useNow();
   const stale = dailyStatus && dailyStatus.today !== todayISO(now); // the date rolled over; the store checks again soon
-  if (!dailyStatus || stale || dailyStatus.written) return { level: 'none', now };
+  if (!dailyStatus || stale || dailyStatus.written || dailyStatus.dayOff) return { level: 'none', now };
   return { level: now.getHours() >= REMIND_HOUR ? 'due' : 'quiet', now };
 }
 

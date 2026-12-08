@@ -100,17 +100,21 @@ export function noteStatus(today = todayISO()) {
       d.setDate(d.getDate() - i);
       const iso = todayISO(d);
       if (iso < first) break;
-      if (!written.has(iso)) missed.push(iso);
+      if (!written.has(iso) && !isDayOff(iso)) missed.push(iso);
     }
   }
-  return { today, written: written.has(today), missed };
+  return { today, written: written.has(today), dayOff: isDayOff(today), missed };
 }
+
+/** วันหยุดประจำ: no reminder, never counted as missed (writing on one is still fine). 0 = Sunday … 4 = Thursday. */
+export const DAYS_OFF = [4];
+export const isDayOff = (iso) => DAYS_OFF.includes(new Date(`${iso}T12:00:00`).getDay());
 
 export function dailyRoutes(app) {
   app.get('/api/daily', (req, res) => {
     const date = req.query.date || todayISO();
     if (!isDate(date)) return fail(res, 400, 'วันที่ไม่ถูกต้อง');
-    res.json({ ...daySummary(date), note: getNote(date) });
+    res.json({ ...daySummary(date), note: getNote(date), dayOff: isDayOff(date) });
   });
   app.get('/api/daily/status', (req, res) => res.json(noteStatus()));
   app.get('/api/daily/notes', (req, res) => res.json(listNotes({ q: req.query.q })));
