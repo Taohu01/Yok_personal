@@ -5,6 +5,7 @@
 | สกิล | เรียกด้วย | ใช้ทำอะไร | ที่มา |
 |---|---|---|---|
 | [bughunt](bughunt/SKILL.md) | `/bughunt` | หาบั๊กแบบ Tester (โหมด UI / Code) · retest · regression · มาตรฐาน UI 3 ระดับอยู่ใน [bughunt/ui-levels.md](bughunt/ui-levels.md) | ไฟล์ `bughunt.skill` |
+| [impeccable](impeccable/SKILL.md) | `/impeccable` | ออกแบบ/ปรับหน้าเว็บ: `critique` `audit` `polish` `layout` `typeset` `colorize` `clarify` `adapt` `harden` ฯลฯ (ดูตารางคำสั่งใน SKILL.md) · **ผลตรวจตอนลง: Snyk CRITICAL · Socket 1 alert** — สคริปต์ `scripts/impeccable(.cmd)` ดาวน์โหลดโปรแกรม (.exe) จาก GitHub releases มารัน และคำสั่ง `hooks on` จะเขียน hook ลง `.claude/settings.local.json` ให้รันทุกครั้งที่แก้ไฟล์ · ยังไม่ได้เปิดทั้งสองอย่าง | `npx skills` (`pbakaus/impeccable`) |
 | [transitions-dev](transitions-dev/SKILL.md) | `/transitions-dev` | ใส่ transition/animation สำเร็จรูป (dropdown · modal · toast · tabs · accordion · skeleton ฯลฯ) + motion tokens · คำสั่ง `transitions reveal / review / apply / refine` | `npx skills` |
 | [transitions-polish](transitions-polish/SKILL.md) | `/transitions-polish` | ปรับ animation ที่มีอยู่แล้วให้เข้ากับ motion tokens (ความเร็ว · easing · ระยะ · stagger) · คำสั่ง `transitions review / polish` | `npx skills` |
 | [transitions-ui-generation](transitions-ui-generation/SKILL.md) | `/transitions-ui-generation` | เอฟเฟกต์ "AI กำลังสร้าง UI" (wireframe จุด → UI จริง · สแกน · morph) | `npx skills` |

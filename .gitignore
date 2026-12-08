@@ -20,9 +20,11 @@ server/test/fixtures/
 .claude/skills/transitions-dev/
 .claude/skills/transitions-polish/
 .claude/skills/transitions-ui-generation/
+# impeccable: reinstall with `npx skills install` (skills-lock.json); 2.4 MB, downloads its own engine binary
+.claude/skills/impeccable/
 
 # bughunt evidence screenshots stay on this machine (no screenshots in git)
 docs/qa/reports/*/
 
-# Claude API key for "เรียบเรียงเป็นภาษาทางการ" (see .env.example); never commit it
+# secrets, if any are ever put here; never commit them
 .env

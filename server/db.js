@@ -209,7 +209,64 @@ db.exec(`
     created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
     updated_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
   );
+
+  -- ติดตามทวงหนี้: cases brought in from the POS "ทะเบียนลูกค้าผิดนัดชำระ" export, one per contract
+  CREATE TABLE IF NOT EXISTS debts (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    contract_no    TEXT    NOT NULL UNIQUE,
+    name           TEXT    NOT NULL DEFAULT '',
+    phone          TEXT    NOT NULL DEFAULT '',
+    id_card        TEXT    NOT NULL DEFAULT '',
+    address        TEXT    NOT NULL DEFAULT '',
+    occupation     TEXT    NOT NULL DEFAULT '',
+    ref_name       TEXT    NOT NULL DEFAULT '',
+    ref_phone      TEXT    NOT NULL DEFAULT '',
+    model          TEXT    NOT NULL DEFAULT '',
+    imei           TEXT    NOT NULL DEFAULT '',
+    contract_date  TEXT    NOT NULL DEFAULT '',   -- YYYY-MM-DD (ค.ศ.)
+    branch         TEXT    NOT NULL DEFAULT '',
+    price          REAL,
+    installment    REAL,
+    paid           REAL,
+    remaining      REAL,
+    fine_manual    REAL,
+    fine_late      REAL,
+    unlock_fee     REAL,
+    overdue_count  INTEGER,
+    overdue_since  TEXT    NOT NULL DEFAULT '',   -- YYYY-MM-DD: the day it fell overdue
+    days_late      INTEGER,                       -- as printed in the file; the page counts from overdue_since
+    last_contact   TEXT    NOT NULL DEFAULT '',
+    status         TEXT    NOT NULL DEFAULT '',
+    pos_remark     TEXT    NOT NULL DEFAULT '',
+    recorded_by    TEXT    NOT NULL DEFAULT '',
+    in_latest      INTEGER NOT NULL DEFAULT 1,    -- 0: missing from the newest file that carried its status
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at     TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+
+  -- what was said to the customer, typed by hand; never touched by an import
+  CREATE TABLE IF NOT EXISTS debt_notes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    debt_id     INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+    note_date   TEXT    NOT NULL,                 -- YYYY-MM-DD (ค.ศ.)
+    body        TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS debt_notes_debt ON debt_notes(debt_id);
+
+  CREATE TABLE IF NOT EXISTS debt_imports (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    filename    TEXT    NOT NULL,
+    printed     TEXT    NOT NULL DEFAULT '',
+    rows        INTEGER NOT NULL DEFAULT 0,
+    added       INTEGER NOT NULL DEFAULT 0,
+    gone        INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+  );
 `);
+// ติดตามทวงหนี้: the shop line at the top of the register ("ร้าน · ออฟฟิศ"), shown on the report
+const debtImportCols = db.prepare('PRAGMA table_info(debt_imports)').all().map((c) => c.name);
+if (!debtImportCols.includes('shop')) db.exec("ALTER TABLE debt_imports ADD COLUMN shop TEXT NOT NULL DEFAULT ''");
 
 /** Uploaded receipts and slips live here (data/ is not in git). */
 export const filesDir = process.env.YOK_FILES || join(dbPath === ':memory:' ? join(root, 'data') : dirname(dbPath), 'files');

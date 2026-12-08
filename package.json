@@ -1,7 +1,7 @@
 {
   "name": "yok-workdesk",
   "private": true,
-  "version": "2.5.0",
+  "version": "2.6.0",
   "type": "module",
   "description": "à¹€à¸§à¹‡à¸šà¸Šà¹ˆà¸§à¸¢à¸‡à¸²à¸™à¸ªà¹ˆà¸§à¸™à¸•à¸±à¸§: à¸à¸²à¸£à¹Œà¸”à¸‡à¸²à¸™ + à¸™à¸³à¹€à¸‚à¹‰à¸²/à¸ªà¹ˆà¸‡à¸­à¸­à¸à¸ªà¸•à¹Šà¸­à¸à¸ªà¸´à¸™à¸„à¹‰à¸²",
   "scripts": {
@@ -16,7 +16,6 @@
     "node": ">=22.13"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.18.0",
     "@fontsource/anuphan": "^5.3.0",
     "@fontsource/noto-sans-thai-looped": "^5.3.0",
     "exceljs": "^4.4.0",

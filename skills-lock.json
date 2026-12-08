@@ -1,5 +1,12 @@
 {
   "skills": {
+    "impeccable": {
+      "commit": "9196bd73e0dd7c6b949ace432922ed1fbc1236e8",
+      "computedHash": "aa961604eb0ff06cbb77a93957b8cdf3d250a9effcd76ef034f8504ef668a340",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
     "transitions-dev": {
       "commit": "0216a76779c8832d94ccc70de281a8314280a74a",
       "computedHash": "3da9b87265d94b37fca852a836973be40e474dcf9b3063684dbc0282aed6080e",

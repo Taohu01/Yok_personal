@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Check, ChevronLeft, ChevronRight, ClipboardCopy, LoaderCircle, NotebookText, Search, Sparkles, TriangleAlert, WandSparkles, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ClipboardCopy, LoaderCircle, NotebookText, Search, Sparkles, TriangleAlert, WandSparkles } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
-import { duration, fromISO, num, thaiDayHeading, thaiShort, thaiStamp, todayISO } from '../lib/thai.js';
+import { fromISO, thaiDayHeading, thaiShort, thaiStamp, todayISO } from '../lib/thai.js';
+import { draftFromDay, formalPrompt, mergeDraft } from '../lib/dailyDraft.js';
 import { PageHeader, SearchBox } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
 
@@ -12,41 +13,6 @@ const shift = (iso, n) => {
   d.setDate(d.getDate() + n);
   return todayISO(d);
 };
-const STATE = { delivered: 'ถึงแล้ว', moving: 'กำลังส่ง', problem: 'มีปัญหา', none: 'ยังไม่มีเลขพัสดุ', new: 'รอเช็ก' };
-
-/** A first draft from what the app already knows about the day: cards, sales, send-outs, stock files. */
-export function draftFromDay(s) {
-  const out = [];
-  const { worked, open, due } = s.cards;
-  if (worked.length) {
-    out.push('งานที่ทำ');
-    for (const c of worked) out.push(`- ${c.status === 'done' ? '✓' : '…'} ${c.title}${c.minutes ? ` (${duration(c.minutes)})` : ''}${c.status === 'done' ? '' : ' — ยังไม่เสร็จ'}`);
-  }
-  const t = s.sales.totals;
-  if (t.bills) {
-    out.push('', `ยอดขาย: ${num(t.bills)} บิล · ${num(t.qty)} ชิ้น · สุทธิ ${num(t.net)} บาท${t.discount ? ` · ส่วนลด ${num(t.discount)} บาท` : ''}${t.noSlip ? ` · ยังไม่มีสลิป ${t.noSlip} บิล` : ''}`);
-  }
-  if (s.tracking.sent.length || s.tracking.invoicesIn) {
-    out.push('', 'ส่งสินค้า');
-    if (s.tracking.invoicesIn) out.push(`- รับใบ Inv เข้าระบบ ${s.tracking.invoicesIn} ใบ`);
-    for (const x of s.tracking.sent) {
-      const what = [x.invoices.length ? `${x.invoices.length} ใบ Inv` : '', x.qty ? `${num(x.qty)} ชิ้น` : ''].filter(Boolean).join(' · ');
-      const how = x.parcels.length ? `เลขพัสดุ ${x.parcels.join(', ')}` : x.note || '';
-      out.push(`- ${x.customer_name || 'ไม่ระบุสาขา'}${what ? ` (${what})` : ''}${how ? ` — ${how}` : ''} [${STATE[x.state] || x.state}]`);
-    }
-  }
-  if (s.stock.imports.length) {
-    out.push('', 'สต๊อก');
-    for (const i of s.stock.imports) out.push(`- นำเข้า ${i.title || i.filename} (${num(i.line_count)} รายการ)`);
-  }
-  const carry = [...new Map([...open, ...due].map((c) => [c.id, c])).values()];
-  if (carry.length) {
-    out.push('', 'งานค้าง / ต้องตามต่อ');
-    for (const c of carry) out.push(`- ${c.title}${c.due_date ? ` (กำหนด ${thaiShort(c.due_date)})` : ''}`);
-  }
-  return out.join('\n');
-}
-
 export default function DailyPage() {
   const { toast, dailyStatus, setDailyStatus } = useStore();
   const { search } = useLocation();
@@ -61,12 +27,7 @@ export default function DailyPage() {
   const [notes, setNotes] = useState(null);
   const [q, setQ] = useState('');
   const box = useRef();
-  const [ai, setAi] = useState(null); // { enabled } from the server
-  const [formal, setFormal] = useState(null); // { from, text } waiting to be accepted
-  const [rewriting, setRewriting] = useState(false);
-  useEffect(() => {
-    api.rewriteInfo().then(setAi, () => setAi({ enabled: false }));
-  }, []);
+  const [pulling, setPulling] = useState(false);
 
   // while a day loads the box still holds the previous day's text: never count that as a change
   const dirty = !loading && text.replace(/\s+$/, '') !== (saved?.body || '');
@@ -110,7 +71,6 @@ export default function DailyPage() {
     if (!next || next === date) return;
     if (latest.current.dirty) await save();
     setLoading(true);
-    setFormal(null);
     setDate(next > today ? today : next);
   };
 
@@ -148,32 +108,37 @@ export default function DailyPage() {
     };
   }, [save]);
 
-  const draft = useMemo(() => (summary ? draftFromDay(summary) : ''), [summary]);
-
-  function insertDraft() {
-    if (!draft) return toast('วันนี้ยังไม่มีงานในระบบให้ดึงมา', 'info');
-    setText((t) => (t.trim() ? `${t.replace(/\s+$/, '')}\n\n${draft}` : draft));
-    requestAnimationFrame(() => box.current?.focus());
-  }
-
-  async function rewrite() {
-    if (!ai?.enabled) return toast('ยังไม่ได้ตั้งค่า API key ของ Claude ดูวิธีในไฟล์ .env.example', 'error');
-    const from = text;
-    setRewriting(true);
+  // ดึงงานวันนี้: read the day again (it may have moved on since the page opened), then add the
+  // block, or update it in place with the time; nothing happens when it already says the same
+  async function insertDraft() {
+    setPulling(true);
     try {
-      const r = await api.rewriteFormal(from);
-      setFormal({ from, text: r.text });
+      const fresh = await api.daily(date);
+      setSummary(fresh);
+      const now = new Date();
+      const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const r = mergeDraft(latest.current.text, draftFromDay(fresh), time);
+      if (r.status === 'empty') return toast('วันนี้ยังไม่มีงานในระบบให้ดึงมา', 'info');
+      if (r.status === 'same') return toast('งานในระบบยังเหมือนเดิม ไม่มีอะไรต้องอัปเดต', 'info');
+      setText(r.text);
+      toast(r.status === 'updated' ? `อัปเดตงานจากระบบแล้ว (${time})` : 'ดึงงานวันนี้มาแล้ว แก้ต่อได้เลย', 'ok');
+      requestAnimationFrame(() => box.current?.focus());
     } catch (e) {
       toast(e.message, 'error');
     } finally {
-      setRewriting(false);
+      setPulling(false);
     }
   }
 
-  function acceptFormal() {
-    setText(formal.text);
-    setFormal(null);
-    requestAnimationFrame(() => box.current?.focus());
+  // เรียบเรียงเป็นภาษาทางการ: copy the ask plus the summary, then open ChatGPT to paste it in
+  async function rewrite() {
+    try {
+      await navigator.clipboard.writeText(formalPrompt(text));
+    } catch {
+      return toast('คัดลอกไม่ได้ ลองเลือกข้อความแล้วกด Ctrl+C', 'error');
+    }
+    window.open('https://chatgpt.com/', '_blank', 'noopener');
+    toast('คัดลอกแล้ว วาง (Ctrl+V) ในช่องแชตของ ChatGPT ได้เลย', 'ok');
   }
 
   async function copy() {
@@ -256,19 +221,25 @@ export default function DailyPage() {
           />
 
           <div className="mt-3 flex flex-wrap items-center gap-2.5">
-            <button type="button" className="btn btn-outline" onClick={insertDraft} disabled={loading} title="เอางานจากการ์ด ยอดขาย ส่งสินค้า และสต๊อกของวันนี้มาเป็นร่าง แล้วแก้ต่อเอง">
-              <Sparkles size={17} />
-              ดึงงานวันนี้มาช่วยเขียน
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={insertDraft}
+              disabled={loading || pulling}
+              title="เอางานจากการ์ด ยอดขาย ส่งสินค้า สต๊อก และติดตามทวงหนี้ของวันนี้มาเขียน กดอีกครั้งเพื่ออัปเดตเป็นข้อมูลล่าสุด"
+            >
+              {pulling ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />}
+              {/งานจากระบบ (อัปเดต/.test(text) ? 'อัปเดตงานวันนี้' : 'ดึงงานวันนี้มาช่วยเขียน'}
             </button>
             <button
               type="button"
               className="btn btn-outline"
               onClick={rewrite}
-              disabled={loading || rewriting || !text.trim()}
-              title={ai?.enabled ? 'ให้ Claude เรียบเรียงจากภาษาพูดเป็นภาษาทางการ (ส่งข้อความไปที่ Claude เฉพาะตอนกดปุ่มนี้)' : 'ต้องตั้งค่า API key ของ Claude ก่อน (ไฟล์ .env)'}
+              disabled={loading || !text.trim()}
+              title="คัดลอกสรุปพร้อมคำสั่งให้เรียบเรียง แล้วเปิด ChatGPT ให้วางต่อ"
             >
-              {rewriting ? <LoaderCircle size={17} className="animate-spin" /> : <WandSparkles size={17} />}
-              {rewriting ? 'กำลังเรียบเรียง…' : 'เรียบเรียงเป็นภาษาทางการ'}
+              <WandSparkles size={17} />
+              เรียบเรียงเป็นภาษาทางการ
             </button>
             <button type="button" className="btn btn-ghost" onClick={copy} disabled={!text.trim()}>
               <ClipboardCopy size={17} />
@@ -277,32 +248,6 @@ export default function DailyPage() {
             <span className="ml-auto hidden text-sm text-faint sm:inline">บันทึกเองระหว่างพิมพ์ · Ctrl + S</span>
           </div>
 
-          {formal && (
-            <div className="rise mt-4 rounded-lg border-2 border-cover-deep/40 bg-wash p-4" role="region" aria-label="ข้อความที่เรียบเรียงแล้ว">
-              <div className="mb-2 flex items-center gap-2">
-                <WandSparkles size={17} className="text-cover-deep" />
-                <h3 className="font-semibold text-cover-deep">เรียบเรียงเป็นภาษาทางการแล้ว</h3>
-                <button type="button" onClick={() => setFormal(null)} aria-label="ปิด" className="ml-auto grid size-8 place-items-center rounded-md text-mute hover:bg-paper hover:text-ink">
-                  <X size={18} />
-                </button>
-              </div>
-              <p className="text-[16px] leading-relaxed whitespace-pre-line">{formal.text}</p>
-              {formal.from !== text && <p className="mt-2 text-sm text-warn">ข้อความเดิมถูกแก้ไปหลังกดเรียบเรียง ถ้ากดใช้ จะแทนที่ข้อความปัจจุบันทั้งหมด</p>}
-              <div className="mt-3 flex flex-wrap gap-2.5">
-                <button type="button" className="btn btn-primary" onClick={acceptFormal}>
-                  <Check size={17} />
-                  ใช้ข้อความนี้
-                </button>
-                <button type="button" className="btn btn-ghost" onClick={rewrite} disabled={rewriting}>
-                  เรียบเรียงใหม่
-                </button>
-                <button type="button" className="btn btn-ghost" onClick={() => setFormal(null)}>
-                  ใช้ของเดิม
-                </button>
-              </div>
-              <p className="mt-2 text-[13px] text-faint">เรียบเรียงโดย Claude ตรวจชื่อ ตัวเลข และเลขพัสดุอีกครั้งก่อนใช้</p>
-            </div>
-          )}
         </section>
 
         <aside className="grid gap-5">

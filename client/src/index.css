@@ -262,6 +262,22 @@
     color var(--duration-quick) var(--ease-smooth-out),
     box-shadow var(--duration-quick) var(--ease-smooth-out);
 }
+/* เครื่องคิดเลข keys: press down a pixel, also when typed on the keyboard */
+.calc-key {
+  transition:
+    background-color var(--duration-quick) var(--ease-smooth-out),
+    transform var(--duration-micro) var(--ease-smooth-out);
+}
+.calc-key:active,
+.calc-key-lit {
+  transform: translateY(1px);
+  filter: brightness(0.94);
+}
+@media (prefers-reduced-motion: reduce) {
+  .calc-key {
+    transition: none;
+  }
+}
 .tip-box {
   background: #557244; /* cream on it is 4.7:1 */
   border: 1px solid rgb(247 242 225 / 0.14);

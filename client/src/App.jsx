@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
-import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive, PawPrint, NotebookText } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive, PawPrint, NotebookText, HandCoins } from 'lucide-react';
 import { StoreProvider, useStore } from './lib/store.jsx';
 import { thaiShort, todayISO } from './lib/thai.js';
 import CardsPage from './pages/Cards.jsx';
@@ -8,9 +8,12 @@ import StockPage from './pages/Stock.jsx';
 import SalesPage from './pages/Sales.jsx';
 import TrackingPage from './pages/Tracking.jsx';
 import DailyPage from './pages/Daily.jsx';
+import DebtsPage from './pages/Debts.jsx';
+import DebtReportPage from './pages/DebtReport.jsx';
 import HomePage from './pages/Home.jsx';
 import { SubtleNumber, useOpened } from './components/motion.jsx';
 import DeskCat from './components/cat/DeskCat.jsx';
+import { CalculatorButton } from './components/Calculator.jsx';
 import { setCat, useCat } from './components/cat/settings.js';
 import { DueBanner, useDueCards } from './components/DueAlert.jsx';
 import { DailyBanner, useDailyReminder } from './components/DailyReminder.jsx';
@@ -205,8 +208,12 @@ function Shell() {
           <NavItem to="/sales" icon={ReceiptText} label="สรุปยอดรายวัน" short="ยอดขาย" count={salesToday?.bills || null} />
           <NavItem to="/tracking" icon={Truck} label="ติดตามสินค้า" short="ติดตาม" />
           <NavItem to="/daily" icon={NotebookText} label="สรุปงานรายวัน" short="สรุปงาน" alert={daily === 'due' ? { count: '!', title: 'วันนี้ยังไม่ได้เขียนสรุปงาน' } : null} />
+          <NavItem to="/debts" icon={HandCoins} label="ติดตามทวงหนี้" short="ทวงหนี้" />
         </nav>
-        <aside aria-label="สำรองข้อมูล" className="tip-box mx-4 mt-auto mb-5 hidden lg:block">
+        <div className="mx-4 mt-auto mb-3 hidden lg:block">
+          <CalculatorButton />
+        </div>
+        <aside aria-label="สำรองข้อมูล" className="tip-box mx-4 mb-5 hidden lg:block">
           <div className="mb-1 flex items-center gap-2 font-stamp text-[15px] font-bold">
             <HardDrive size={16} className="text-cover-mute" />
             สำรองข้อมูล
@@ -236,6 +243,7 @@ function Shell() {
           <Route path="/sales" element={<SalesPage />} />
           <Route path="/tracking" element={<TrackingPage />} />
           <Route path="/daily" element={<DailyPage />} />
+          <Route path="/debts" element={<DebtsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </div>
@@ -247,9 +255,7 @@ function Shell() {
 }
 
 export default function App() {
-  return (
-    <StoreProvider>
-      <Shell />
-    </StoreProvider>
-  );
+  // the report is a bare sheet: no menu, so it saves as a picture / PDF on its own
+  const { pathname } = useLocation();
+  return <StoreProvider>{pathname === '/debts/report' ? <DebtReportPage /> : <Shell />}</StoreProvider>;
 }

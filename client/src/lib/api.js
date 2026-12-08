@@ -36,9 +36,19 @@ export const api = {
   daily: (date) => request(`/api/daily${qs({ date })}`),
   dailyStatus: () => request('/api/daily/status'),
   dailyNotes: (q) => request(`/api/daily/notes${qs({ q })}`),
-  rewriteInfo: () => request('/api/daily/rewrite'),
-  rewriteFormal: (text) => request('/api/daily/rewrite', { method: 'POST', body: JSON.stringify({ text }) }),
   saveDailyNote: (date, body) => request(`/api/daily/notes/${date}`, { method: 'PUT', body: JSON.stringify({ body }) }),
+
+  // ติดตามทวงหนี้
+  debts: () => request('/api/debts'),
+  importDebts: (files) => {
+    const fd = new FormData();
+    for (const f of [].concat(files)) fd.append('files', f);
+    return request('/api/debts/import', { method: 'POST', body: fd });
+  },
+  deleteDebt: (id) => request(`/api/debts/${id}`, { method: 'DELETE' }),
+  addDebtNote: (id, note) => request(`/api/debts/${id}/notes`, { method: 'POST', body: JSON.stringify(note) }),
+  updateDebtNote: (id, note) => request(`/api/debt-notes/${id}`, { method: 'PATCH', body: JSON.stringify(note) }),
+  deleteDebtNote: (id) => request(`/api/debt-notes/${id}`, { method: 'DELETE' }),
 
   imports: () => request('/api/imports'),
   /** Stock report(s) and/or an IMEI list; an IMEI list alone attaches to `importId`. */

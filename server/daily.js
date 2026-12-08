@@ -32,6 +32,15 @@ export function daySummary(date) {
     .prepare("SELECT id, title, filename, line_count, created_at FROM imports WHERE substr(created_at, 1, 10) = ? ORDER BY id")
     .all(date);
 
+  // ติดตามทวงหนี้: what was noted about each customer that day, and registers brought in
+  const debtNotes = db
+    .prepare(
+      `SELECT n.id, n.body, d.name, d.contract_no FROM debt_notes n JOIN debts d ON d.id = n.debt_id
+       WHERE n.note_date = ? ORDER BY n.id`,
+    )
+    .all(date);
+  const debtImports = db.prepare('SELECT id, filename, rows, added, gone FROM debt_imports WHERE substr(created_at, 1, 10) = ? ORDER BY id').all(date);
+
   return {
     date,
     isToday: date === today,
@@ -59,6 +68,7 @@ export function daySummary(date) {
       })),
     },
     stock: { imports },
+    debts: { notes: debtNotes, imports: debtImports },
   };
 }
 
