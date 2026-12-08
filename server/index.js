@@ -11,6 +11,7 @@ import { summarize, filterRows, attachImeis, colorsBySku } from './summary.js';
 import { toCsv, toXlsx, reportTitle, importDate } from './export.js';
 import { salesRoutes } from './sales.js';
 import { cardRoutes } from './cards.js';
+import { dailyRoutes } from './daily.js';
 import { trackingRoutes } from './tracking.js';
 import { scanRoutes } from './trackScan.js';
 
@@ -25,6 +26,7 @@ const fail = (res, status, message) => res.status(status).json({ error: message 
 
 // ---------------------------------------------------------------- cards
 cardRoutes(app, upload);
+dailyRoutes(app);
 
 // ---------------------------------------------------------------- stock imports
 const importOut = (i) =>

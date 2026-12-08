@@ -1,0 +1,70 @@
+// สรุปงานรายวัน: one day gathered from cards, sales and tracking (made-up data).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const dir = mkdtempSync(join(tmpdir(), 'yok-daily-'));
+process.env.YOK_DB = ':memory:';
+process.env.YOK_FILES = join(dir, 'files');
+const { db } = await import('../db.js');
+const { createCard } = await import('../cards.js');
+const { createSale, todayISO } = await import('../sales.js');
+const { saveInvoices, ship } = await import('../tracking.js');
+const { daySummary, saveNote, getNote, listNotes, noteStatus } = await import('../daily.js');
+
+test.after(() => rmSync(dir, { recursive: true, force: true }));
+
+test('a day brings together cards, sales and send-outs', () => {
+  const day = '2026-12-08';
+  createCard({ title: 'นับสต๊อกทดสอบ', work_date: day, status: 'done', minutes: 45 });
+  createCard({ title: 'โทรหาลูกค้าทดสอบ', work_date: day, minutes: 15 });
+  createCard({ title: 'งานค้างเก่า', work_date: '2026-12-01', due_date: '2026-12-05' });
+  createCard({ title: 'ของวันอื่น', work_date: '2026-12-09' });
+
+  createSale({ receiptNo: 'RCTEST9001', date: day, buyer: 'คุณทดสอบ', items: [{ name: 'TEST PHONE', qty: 1, price: 1000, amount: 1000 }], net: 1000 });
+
+  const inv = (invNo) => ({ invNo, invDate: day, invTime: '09:00:00', customerNo: 'B09', customerName: 'สาขาทดสอบ', salesman: '', refNo: '', issuer: '', items: [{ line: 1, sku: 'S1', description: 'TEST', qty: 2, unit: 'ชิ้น', imei: '' }] });
+  saveInvoices([inv('INV-D1')], 'x.pdf');
+  const id = ship({ customer_no: 'B09', customer_name: 'สาขาทดสอบ', trackings: '800000000777' });
+  db.prepare('UPDATE track_shipments SET created_at = ? WHERE id = ?').run(`${day} 15:00:00`, id);
+  db.prepare('UPDATE track_invoices SET created_at = ?').run(`${day} 08:00:00`);
+
+  const s = daySummary(day);
+  assert.deepEqual(s.cards.worked.map((c) => c.title).sort(), ['นับสต๊อกทดสอบ', 'โทรหาลูกค้าทดสอบ'].sort());
+  assert.equal(s.cards.done, 1);
+  assert.equal(s.cards.minutes, 60);
+  assert.deepEqual(s.cards.open.map((c) => c.title), ['งานค้างเก่า']);
+  assert.deepEqual(s.cards.due.map((c) => c.title), ['งานค้างเก่า']);
+  assert.equal(s.sales.totals.bills, 1);
+  assert.equal(s.sales.totals.net, 1000);
+  assert.equal(s.tracking.invoicesIn, 1);
+  assert.equal(s.tracking.sent.length, 1);
+  assert.deepEqual(s.tracking.sent[0].parcels, ['800000000777']);
+  assert.equal(s.isToday, day === todayISO());
+
+  const empty = daySummary('2026-12-02');
+  assert.equal(empty.cards.worked.length + empty.sales.bills.length + empty.tracking.sent.length, 0);
+});
+
+test('the journal: one entry a day, typed by hand; missed days are noticed', () => {
+  assert.deepEqual(noteStatus('2026-12-10'), { today: '2026-12-10', written: false, missed: [] }, 'nothing written yet: nothing counts as missed');
+
+  saveNote('2026-12-07', 'วันแรก\r\nนับสต๊อกทดสอบ  \n\n');
+  assert.equal(getNote('2026-12-07').body, 'วันแรก\nนับสต๊อกทดสอบ', 'line breaks kept, trailing space dropped');
+  saveNote('2026-12-09', 'ส่งของ 100% ให้สาขาทดสอบ');
+  saveNote('2026-12-09', 'ส่งของ 100% ให้สาขาทดสอบ (แก้แล้ว)');
+  assert.equal(listNotes().length, 2, 'saving again updates the same day');
+
+  assert.deepEqual(noteStatus('2026-12-10'), { today: '2026-12-10', written: false, missed: ['2026-12-08'] });
+  saveNote('2026-12-10', 'วันนี้');
+  assert.equal(noteStatus('2026-12-10').written, true);
+
+  assert.deepEqual(listNotes({ q: '100%' }).map((n) => n.date), ['2026-12-09'], '% is searched as text');
+  assert.deepEqual(listNotes().map((n) => n.date), ['2026-12-10', '2026-12-09', '2026-12-07']);
+
+  assert.equal(saveNote('2026-12-10', '   '), null, 'emptying removes the entry');
+  assert.equal(noteStatus('2026-12-10').written, false);
+  assert.throws(() => saveNote('10/12/2569', 'x'), /วันที่/);
+});

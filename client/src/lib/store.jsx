@@ -46,15 +46,35 @@ export function StoreProvider({ children }) {
     }
   }, []);
 
+  // สรุปงานรายวัน: is today written? Checked again on focus and every few minutes (the date rolls over)
+  const [dailyStatus, setDailyStatus] = useState(null);
+  const reloadDailyStatus = useCallback(async () => {
+    try {
+      setDailyStatus(await api.dailyStatus());
+    } catch {
+      /* the reminder is optional */
+    }
+  }, []);
   useEffect(() => {
+    const t = setInterval(reloadDailyStatus, 5 * 60000);
+    const onFocus = () => document.visibilityState === 'visible' && reloadDailyStatus();
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [reloadDailyStatus]);
+
+  useEffect(() => {
+    reloadDailyStatus();
     reloadCards();
     reloadImports();
     reloadSalesToday();
-  }, [reloadCards, reloadImports, reloadSalesToday]);
+  }, [reloadCards, reloadImports, reloadSalesToday, reloadDailyStatus]);
 
   const value = useMemo(
-    () => ({ cards, setCards, reloadCards, imports, setImports, reloadImports, salesToday, reloadSalesToday, toast, toasts, loadError }),
-    [cards, reloadCards, imports, reloadImports, salesToday, reloadSalesToday, toast, toasts, loadError],
+    () => ({ cards, setCards, reloadCards, imports, setImports, reloadImports, salesToday, reloadSalesToday, dailyStatus, setDailyStatus, reloadDailyStatus, toast, toasts, loadError }),
+    [cards, reloadCards, imports, reloadImports, salesToday, reloadSalesToday, dailyStatus, reloadDailyStatus, toast, toasts, loadError],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -201,6 +201,14 @@ db.exec(`
     created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
   );
   CREATE INDEX IF NOT EXISTS card_images_card ON card_images(card_id);
+
+  -- สรุปงานรายวัน: one entry per day, typed by hand
+  CREATE TABLE IF NOT EXISTS daily_notes (
+    date        TEXT PRIMARY KEY,                 -- YYYY-MM-DD (ค.ศ.)
+    body        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
 `);
 
 /** Uploaded receipts and slips live here (data/ is not in git). */

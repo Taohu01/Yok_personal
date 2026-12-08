@@ -33,6 +33,11 @@ export const api = {
   },
   deleteCardImage: (id) => request(`/api/card-images/${id}`, { method: 'DELETE' }),
 
+  daily: (date) => request(`/api/daily${qs({ date })}`),
+  dailyStatus: () => request('/api/daily/status'),
+  dailyNotes: (q) => request(`/api/daily/notes${qs({ q })}`),
+  saveDailyNote: (date, body) => request(`/api/daily/notes/${date}`, { method: 'PUT', body: JSON.stringify({ body }) }),
+
   imports: () => request('/api/imports'),
   /** Stock report(s) and/or an IMEI list; an IMEI list alone attaches to `importId`. */
   upload: (files, importId) => {

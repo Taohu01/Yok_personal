@@ -1,17 +1,19 @@
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
-import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive, PawPrint } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive, PawPrint, NotebookText } from 'lucide-react';
 import { StoreProvider, useStore } from './lib/store.jsx';
 import { thaiShort, todayISO } from './lib/thai.js';
 import CardsPage from './pages/Cards.jsx';
 import StockPage from './pages/Stock.jsx';
 import SalesPage from './pages/Sales.jsx';
 import TrackingPage from './pages/Tracking.jsx';
+import DailyPage from './pages/Daily.jsx';
 import HomePage from './pages/Home.jsx';
 import { SubtleNumber, useOpened } from './components/motion.jsx';
 import DeskCat from './components/cat/DeskCat.jsx';
 import { setCat, useCat } from './components/cat/settings.js';
 import { DueBanner, useDueCards } from './components/DueAlert.jsx';
+import { DailyBanner, useDailyReminder } from './components/DailyReminder.jsx';
 
 /** The logo: a wooden plank sign hung on the rail. */
 function WoodSign({ compact = false }) {
@@ -168,6 +170,7 @@ function Shell() {
   const doing = cards ? cards.filter((c) => c.status === 'doing').length : null;
   const latestQty = imports?.[0] ? imports[0].qty.toLocaleString('th-TH') : null;
   const due = useDueCards().list.length;
+  const daily = useDailyReminder().level;
 
   return (
     <div className="app-shell min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
@@ -201,6 +204,7 @@ function Shell() {
           <NavItem to="/stock" icon={Boxes} label="สต๊อกสินค้า" short="สต๊อก" count={latestQty} />
           <NavItem to="/sales" icon={ReceiptText} label="สรุปยอดรายวัน" short="ยอดขาย" count={salesToday?.bills || null} />
           <NavItem to="/tracking" icon={Truck} label="ติดตามสินค้า" short="ติดตาม" />
+          <NavItem to="/daily" icon={NotebookText} label="สรุปงานรายวัน" short="สรุปงาน" alert={daily === 'due' ? { count: '!', title: 'วันนี้ยังไม่ได้เขียนสรุปงาน' } : null} />
         </nav>
         <aside aria-label="สำรองข้อมูล" className="tip-box mx-4 mt-auto mb-5 hidden lg:block">
           <div className="mb-1 flex items-center gap-2 font-stamp text-[15px] font-bold">
@@ -216,6 +220,7 @@ function Shell() {
       <main className={['min-w-0 px-4 sm:px-6 lg:px-9', cat.on ? 'pb-32' : 'pb-16', pathname === '/' ? 'pt-0' : 'pt-6 lg:pt-8'].join(' ')}>
         <UpdateBanner />
         <DueBanner />
+        <DailyBanner />
         {loadError && (
           <div role="alert" className="mb-5 flex items-center gap-3 rounded-[10px] border border-danger/30 bg-danger-soft px-4 py-3 text-danger">
             <CircleAlert size={19} className="shrink-0" />
@@ -230,6 +235,7 @@ function Shell() {
           <Route path="/stock" element={<StockPage />} />
           <Route path="/sales" element={<SalesPage />} />
           <Route path="/tracking" element={<TrackingPage />} />
+          <Route path="/daily" element={<DailyPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </div>
