@@ -34,15 +34,14 @@ export function draftFromDay(s) {
     out.push('สต๊อก');
     for (const i of s.stock.imports) out.push(`- นำเข้า ${i.title || i.filename} (${num(i.line_count)} รายการ)`);
   }
-  const debts = s.debts || { notes: [], imports: [] };
-  if (debts.notes.length || debts.imports.length) {
+  const debts = s.debts || { notes: [] };
+  if (debts.notes.length) {
     gap();
     out.push('ติดตามทวงหนี้');
-    for (const i of debts.imports) out.push(`- นำเข้าทะเบียนลูกค้าผิดนัด ${num(i.rows)} ราย${i.added ? ` (ใหม่ ${num(i.added)})` : ''}${i.gone ? ` · หลุดจากรายการ ${num(i.gone)}` : ''}`);
     // one line per customer: what was said last that day
     const byCase = new Map();
     for (const n of debts.notes) byCase.set(n.contract_no, n);
-    if (byCase.size) out.push(`- ติดตามลูกค้า ${num(byCase.size)} ราย`);
+    out.push(`- ติดตามลูกค้า ${num(byCase.size)} ราย`);
     for (const n of byCase.values()) out.push(`  • ${n.name} (${n.contract_no}) — ${clip(n.body.split('\n')[0].trim(), 70)}`);
   }
   const carry = [...new Map([...open, ...due].map((c) => [c.id, c])).values()];
@@ -58,6 +57,8 @@ export function draftFromDay(s) {
 const HEADS = ['งานที่ทำ', 'ส่งสินค้า', 'สต๊อก', 'ติดตามทวงหนี้', 'งานค้าง / ต้องตามต่อ'];
 const isHead = (line) => HEADS.includes(line.trim()) || line.startsWith('ยอดขาย:');
 export const HEADER = /^งานจากระบบ \(อัปเดต \d{1,2}[:.]\d{2}\)$/;
+/** Whether the text already holds a block pulled from the app (the button then reads "อัปเดต"). */
+export const hasBlock = (text) => String(text).split('\n').some((l) => HEADER.test(l.trim()));
 const header = (time) => `งานจากระบบ (อัปเดต ${time})`;
 
 /** Where the block from the app sits in `text`: [start, end] line indexes, or null. */

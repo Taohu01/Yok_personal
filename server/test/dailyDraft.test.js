@@ -1,24 +1,25 @@
 // สรุปงานรายวัน: adding and updating the block pulled from the app (made-up data).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draftFromDay, mergeDraft, formalPrompt } from '../../client/src/lib/dailyDraft.js';
+import { draftFromDay, mergeDraft, formalPrompt, hasBlock } from '../../client/src/lib/dailyDraft.js';
 
 const day = (over = {}) => ({
   cards: { worked: [{ id: 1, title: 'นับสต๊อก', status: 'done', minutes: 30 }], open: [], due: [] },
   sales: { totals: { bills: 0 } },
   tracking: { sent: [], invoicesIn: 0 },
   stock: { imports: [] },
-  debts: { notes: [], imports: [] },
+  debts: { notes: [] },
   ...over,
 });
 
-test('the draft lists debt follow-ups, one line per customer', () => {
-  const d = draftFromDay(day({ debts: { imports: [{ rows: 12, added: 2, gone: 1 }], notes: [
+test('the draft lists debt follow-ups, one line per customer, without register imports', () => {
+  const d = draftFromDay(day({ debts: { notes: [
     { name: 'ลูกค้า ก', contract_no: 'T-1', body: 'โทรไม่ติด / ไม่รับสาย' },
     { name: 'ลูกค้า ก', contract_no: 'T-1', body: 'ทัก LINE แล้ว\nรอตอบ' },
     { name: 'ลูกค้า ข', contract_no: 'T-2', body: 'เลื่อนนัดจ่าย 10/12' },
   ] } }));
-  assert.match(d, /ติดตามทวงหนี้\n- นำเข้าทะเบียนลูกค้าผิดนัด 12 ราย \(ใหม่ 2\) · หลุดจากรายการ 1\n- ติดตามลูกค้า 2 ราย/);
+  assert.match(d, /ติดตามทวงหนี้\n- ติดตามลูกค้า 2 ราย/);
+  assert.doesNotMatch(d, /นำเข้าทะเบียน/);
   assert.match(d, /ลูกค้า ก \(T-1\) — ทัก LINE แล้ว$/m);
   assert.doesNotMatch(d, /รอตอบ/);
 });
@@ -49,4 +50,9 @@ test('a block pulled before headers existed is updated in place', () => {
 
 test('the ChatGPT prompt carries the summary', () => {
   assert.match(formalPrompt('  งานที่ทำ\n- ก  '), /ภาษาทางการ[\s\S]*\n\nงานที่ทำ\n- ก$/);
+});
+
+test('the button knows when a block is already there', () => {
+  assert.equal(hasBlock('ก\n\nงานจากระบบ (อัปเดต 9:05)\nงานที่ทำ'), true);
+  assert.equal(hasBlock('งานจากระบบ เฉยๆ'), false);
 });

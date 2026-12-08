@@ -4,7 +4,7 @@ import { Check, ChevronLeft, ChevronRight, ClipboardCopy, LoaderCircle, Notebook
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { fromISO, thaiDayHeading, thaiShort, thaiStamp, todayISO } from '../lib/thai.js';
-import { draftFromDay, formalPrompt, mergeDraft } from '../lib/dailyDraft.js';
+import { draftFromDay, formalPrompt, hasBlock, mergeDraft } from '../lib/dailyDraft.js';
 import { PageHeader, SearchBox } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
 
@@ -229,7 +229,7 @@ export default function DailyPage() {
               title="เอางานจากการ์ด ยอดขาย ส่งสินค้า สต๊อก และติดตามทวงหนี้ของวันนี้มาเขียน กดอีกครั้งเพื่ออัปเดตเป็นข้อมูลล่าสุด"
             >
               {pulling ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />}
-              {/งานจากระบบ (อัปเดต/.test(text) ? 'อัปเดตงานวันนี้' : 'ดึงงานวันนี้มาช่วยเขียน'}
+              {hasBlock(text) ?'อัปเดตงานวันนี้' : 'ดึงงานวันนี้มาช่วยเขียน'}
             </button>
             <button
               type="button"
