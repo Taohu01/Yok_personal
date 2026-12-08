@@ -207,8 +207,8 @@ function Shell() {
           <NavItem to="/stock" icon={Boxes} label="สต๊อกสินค้า" short="สต๊อก" count={latestQty} />
           <NavItem to="/sales" icon={ReceiptText} label="สรุปยอดรายวัน" short="ยอดขาย" count={salesToday?.bills || null} />
           <NavItem to="/tracking" icon={Truck} label="ติดตามสินค้า" short="ติดตาม" />
-          <NavItem to="/daily" icon={NotebookText} label="สรุปงานรายวัน" short="สรุปงาน" alert={daily === 'due' ? { count: '!', title: 'วันนี้ยังไม่ได้เขียนสรุปงาน' } : null} />
           <NavItem to="/debts" icon={HandCoins} label="ติดตามทวงหนี้" short="ทวงหนี้" />
+          <NavItem to="/daily" icon={NotebookText} label="สรุปงานรายวัน" short="สรุปงาน" alert={daily === 'due' ? { count: '!', title: 'วันนี้ยังไม่ได้เขียนสรุปงาน' } : null} />
         </nav>
         <div className="mx-4 mt-auto mb-3 hidden lg:block">
           <CalculatorButton />
