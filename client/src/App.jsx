@@ -11,6 +11,7 @@ import HomePage from './pages/Home.jsx';
 import { SubtleNumber, useOpened } from './components/motion.jsx';
 import DeskCat from './components/cat/DeskCat.jsx';
 import { setCat, useCat } from './components/cat/settings.js';
+import { DueBanner, useDueCards } from './components/DueAlert.jsx';
 
 /** The logo: a wooden plank sign hung on the rail. */
 function WoodSign({ compact = false }) {
@@ -38,7 +39,7 @@ function WoodSign({ compact = false }) {
 }
 
 /** `short`: the label on phones, where four full names do not fit across the screen. */
-function NavItem({ to, end, icon: Icon, label, short = label, count }) {
+function NavItem({ to, end, icon: Icon, label, short = label, count, alert }) {
   return (
     <NavLink
       to={to}
@@ -60,15 +61,22 @@ function NavItem({ to, end, icon: Icon, label, short = label, count }) {
             <span className="sm:hidden">{short}</span>
             <span className="max-sm:hidden">{label}</span>
           </span>
-          {count !== undefined && count !== null && (
-            <span
-              className={[
-                'num min-w-7 rounded-full px-2 text-center text-sm font-semibold',
-                isActive ? 'bg-gold text-ink' : 'bg-cover-3 text-cover-mute',
-              ].join(' ')}
-            >
-              <SubtleNumber value={count} />
+          {alert ? (
+            <span className="nav-due num min-w-7 rounded-full bg-danger px-2 text-center text-sm font-semibold text-white" title={alert.title}>
+              {alert.count}
             </span>
+          ) : (
+            count !== undefined &&
+            count !== null && (
+              <span
+                className={[
+                  'num min-w-7 rounded-full px-2 text-center text-sm font-semibold',
+                  isActive ? 'bg-gold text-ink' : 'bg-cover-3 text-cover-mute',
+                ].join(' ')}
+              >
+                <SubtleNumber value={count} />
+              </span>
+            )
           )}
         </>
       )}
@@ -159,6 +167,7 @@ function Shell() {
   const cat = useCat();
   const doing = cards ? cards.filter((c) => c.status === 'doing').length : null;
   const latestQty = imports?.[0] ? imports[0].qty.toLocaleString('th-TH') : null;
+  const due = useDueCards().list.length;
 
   return (
     <div className="app-shell min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
@@ -188,7 +197,7 @@ function Shell() {
         </div>
         <nav aria-label="หน้าหลัก" className="flex gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none] max-lg:pr-14 max-lg:[mask-image:linear-gradient(to_right,#000_72%,transparent)] lg:flex-col lg:gap-1.5 lg:overflow-visible lg:px-4 lg:pb-0">
           <NavItem to="/" end icon={House} label="หน้าแรก" short="หน้าแรก" />
-          <NavItem to="/cards" icon={NotebookPen} label="การ์ดงาน" short="การ์ด" count={doing} />
+          <NavItem to="/cards" icon={NotebookPen} label="การ์ดงาน" short="การ์ด" count={doing} alert={due ? { count: due, title: `งานถึงกำหนด ${due} งาน` } : null} />
           <NavItem to="/stock" icon={Boxes} label="สต๊อกสินค้า" short="สต๊อก" count={latestQty} />
           <NavItem to="/sales" icon={ReceiptText} label="สรุปยอดรายวัน" short="ยอดขาย" count={salesToday?.bills || null} />
           <NavItem to="/tracking" icon={Truck} label="ติดตามสินค้า" short="ติดตาม" />
@@ -206,6 +215,7 @@ function Shell() {
 
       <main className={['min-w-0 px-4 sm:px-6 lg:px-9', cat.on ? 'pb-32' : 'pb-16', pathname === '/' ? 'pt-0' : 'pt-6 lg:pt-8'].join(' ')}>
         <UpdateBanner />
+        <DueBanner />
         {loadError && (
           <div role="alert" className="mb-5 flex items-center gap-3 rounded-[10px] border border-danger/30 bg-danger-soft px-4 py-3 text-danger">
             <CircleAlert size={19} className="shrink-0" />

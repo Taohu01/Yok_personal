@@ -795,3 +795,23 @@
     print-color-adjust: exact;
   }
 }
+
+/* due-date alarm: a short ring every few seconds, not a constant wobble */
+@keyframes due-ring {
+  0%, 82%, 100% { transform: rotate(0); }
+  85% { transform: rotate(-14deg); }
+  88% { transform: rotate(12deg); }
+  91% { transform: rotate(-9deg); }
+  94% { transform: rotate(6deg); }
+}
+.due-ring {
+  animation: due-ring 3.2s ease-in-out infinite;
+  transform-origin: 50% 40%;
+}
+.nav-due {
+  animation: due-pulse 2.4s ease-in-out infinite;
+}
+@keyframes due-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(161 42 31 / 0.55); }
+  50% { box-shadow: 0 0 0 5px rgb(161 42 31 / 0); }
+}

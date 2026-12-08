@@ -13,9 +13,11 @@ import {
   X,
   FilterX,
 } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
-import { duration, fromISO, thaiDayHeading, thaiShort, todayISO } from '../lib/thai.js';
+import { duration, thaiDayHeading, thaiShort, todayISO } from '../lib/thai.js';
+import { dueInfo, isDue } from '../lib/due.js';
 import { Reveal, SkeletonLeaf } from '../components/motion.jsx';
 import { PageHeader, SearchBox, Segmented } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
@@ -43,23 +45,12 @@ const emptyDraft = () => ({
   images: [],
 });
 
-/** How the due date reads on a card: null when there is none. */
-export function dueInfo(card, today = todayISO()) {
-  if (!card.due_date) return null;
-  const days = Math.round((fromISO(card.due_date) - fromISO(today)) / 86400000);
-  const date = thaiShort(card.due_date);
-  if (card.status === 'done') return { tone: 'quiet', text: `กำหนด ${date}` };
-  if (days < 0) return { tone: 'late', text: `เลยกำหนด ${-days} วัน`, title: `ครบกำหนด ${date}` };
-  if (days === 0) return { tone: 'soon', text: 'ครบกำหนดวันนี้' };
-  if (days === 1) return { tone: 'soon', text: 'ครบกำหนดพรุ่งนี้' };
-  return { tone: 'quiet', text: `ครบกำหนด ${date}`, title: `อีก ${days} วัน` };
-}
 const DUE_CLS = {
-  late: 'bg-danger-soft text-danger border-danger/30',
+  late: 'bg-danger text-white border-danger',
+  today: 'bg-danger-soft text-danger border-danger/40',
   soon: 'bg-gold-soft text-warn border-warn/30',
   quiet: 'bg-paper text-mute border-seam',
 };
-const isLate = (c, today) => c.status !== 'done' && c.due_date && c.due_date < today;
 
 // ------------------------------------------------------------------ pictures
 function Thumb({ src, name, onOpen, onRemove, size = 'size-20' }) {
@@ -408,7 +399,7 @@ function WorkCard({ card, fresh, editing, onEdit, onCancelEdit, onSave, onToggle
   }
 
   return (
-    <article className={['leaf flex flex-col gap-2.5 p-4', fresh ? 'printing card-print' : ''].join(' ')} aria-label={card.title}>
+    <article className={['leaf flex flex-col gap-2.5 p-4', fresh ? 'printing card-print' : '', due?.tone === 'late' || due?.tone === 'today' ? 'ring-2 ring-danger/70' : ''].join(' ')} aria-label={card.title}>
       <div className="flex items-center justify-between gap-3">
         <span className={['rounded-md border px-2 py-px text-[13px] font-semibold', PRIORITY[card.priority].cls].join(' ')}>
           สำคัญ{PRIORITY[card.priority].label}
@@ -520,7 +511,12 @@ export default function CardsPage() {
   const [composing, setComposing] = useState(() => new URLSearchParams(location.search).has('new'));
   const [editingId, setEditingId] = useState(null);
   const [freshId, setFreshId] = useState(null);
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState(() => (new URLSearchParams(location.search).has('due') ? 'due' : 'all'));
+  const { search } = useLocation();
+  // the due banner links here; follow it even when this page is already open
+  useEffect(() => {
+    if (new URLSearchParams(search).has('due')) setStatus('due');
+  }, [search]);
   const [tag, setTag] = useState('');
   const [q, setQ] = useState('');
 
@@ -551,7 +547,7 @@ export default function CardsPage() {
       minToday: list.filter((c) => c.work_date === today).reduce((s, c) => s + c.minutes, 0),
       minWeek: list.filter((c) => c.work_date >= weekAgo && c.work_date <= today).reduce((s, c) => s + c.minutes, 0),
       done: list.filter((c) => c.status === 'done').length,
-      late: list.filter((c) => isLate(c, today)).length,
+      due: list.filter((c) => isDue(c, today)).length,
     };
   }, [cards]);
 
@@ -560,7 +556,7 @@ export default function CardsPage() {
     const today = todayISO();
     return (cards || []).filter(
       (c) =>
-        (status === 'all' || (status === 'late' ? isLate(c, today) : c.status === status)) &&
+        (status === 'all' || (status === 'due' ? isDue(c, today) : c.status === status)) &&
         (!tag || c.tags.includes(tag)) &&
         (!needle || `${c.title} ${c.detail} ${c.tags.join(' ')}`.toLowerCase().includes(needle)),
     );
@@ -642,9 +638,9 @@ export default function CardsPage() {
         <span>
           ค้าง <b className="font-semibold text-cover-deep">{stats.doing}</b>
         </span>
-        {stats.late > 0 && (
-          <button type="button" onClick={() => setStatus('late')} className="font-semibold text-danger underline-offset-2 hover:underline">
-            เลยกำหนด {stats.late}
+        {stats.due > 0 && (
+          <button type="button" onClick={() => setStatus('due')} className="font-semibold text-danger underline-offset-2 hover:underline">
+            ถึงกำหนด {stats.due}
           </button>
         )}
         <span>
@@ -683,7 +679,7 @@ export default function CardsPage() {
             { value: 'all', label: 'ทั้งหมด', count: cards?.length ?? 0 },
             { value: 'doing', label: 'กำลังทำ', count: stats.doing },
             { value: 'done', label: 'เสร็จแล้ว', count: stats.done },
-            ...(stats.late || status === 'late' ? [{ value: 'late', label: 'เลยกำหนด', count: stats.late }] : []),
+            ...(stats.due || status === 'due' ? [{ value: 'due', label: 'ถึงกำหนด', count: stats.due }] : []),
           ]}
         />
         {topTags.length > 0 && (
