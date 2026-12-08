@@ -12,11 +12,18 @@ import { toCsv, toXlsx, reportTitle, importDate } from './export.js';
 import { salesRoutes } from './sales.js';
 import { cardRoutes } from './cards.js';
 import { dailyRoutes } from './daily.js';
+import { rewriteRoutes } from './rewrite.js';
 import { trackingRoutes } from './tracking.js';
 import { scanRoutes } from './trackScan.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// .env (not in git) holds the Claude API key for the rewrite button; the app runs fine without it
+try {
+  process.loadEnvFile(join(root, '.env'));
+} catch {
+  /* no .env: the rewrite button explains how to set it up */
+}
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
@@ -27,6 +34,7 @@ const fail = (res, status, message) => res.status(status).json({ error: message 
 // ---------------------------------------------------------------- cards
 cardRoutes(app, upload);
 dailyRoutes(app);
+rewriteRoutes(app);
 
 // ---------------------------------------------------------------- stock imports
 const importOut = (i) =>

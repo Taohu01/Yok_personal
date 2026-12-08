@@ -23,3 +23,6 @@ server/test/fixtures/
 
 # bughunt evidence screenshots stay on this machine (no screenshots in git)
 docs/qa/reports/*/
+
+# Claude API key for "เรียบเรียงเป็นภาษาทางการ" (see .env.example); never commit it
+.env

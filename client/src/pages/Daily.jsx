@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Check, ChevronLeft, ChevronRight, ClipboardCopy, LoaderCircle, NotebookText, Search, Sparkles, TriangleAlert } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ClipboardCopy, LoaderCircle, NotebookText, Search, Sparkles, TriangleAlert, WandSparkles, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { duration, fromISO, num, thaiDayHeading, thaiShort, thaiStamp, todayISO } from '../lib/thai.js';
@@ -61,6 +61,12 @@ export default function DailyPage() {
   const [notes, setNotes] = useState(null);
   const [q, setQ] = useState('');
   const box = useRef();
+  const [ai, setAi] = useState(null); // { enabled } from the server
+  const [formal, setFormal] = useState(null); // { from, text } waiting to be accepted
+  const [rewriting, setRewriting] = useState(false);
+  useEffect(() => {
+    api.rewriteInfo().then(setAi, () => setAi({ enabled: false }));
+  }, []);
 
   // while a day loads the box still holds the previous day's text: never count that as a change
   const dirty = !loading && text.replace(/\s+$/, '') !== (saved?.body || '');
@@ -104,6 +110,7 @@ export default function DailyPage() {
     if (!next || next === date) return;
     if (latest.current.dirty) await save();
     setLoading(true);
+    setFormal(null);
     setDate(next > today ? today : next);
   };
 
@@ -146,6 +153,26 @@ export default function DailyPage() {
   function insertDraft() {
     if (!draft) return toast('วันนี้ยังไม่มีงานในระบบให้ดึงมา', 'info');
     setText((t) => (t.trim() ? `${t.replace(/\s+$/, '')}\n\n${draft}` : draft));
+    requestAnimationFrame(() => box.current?.focus());
+  }
+
+  async function rewrite() {
+    if (!ai?.enabled) return toast('ยังไม่ได้ตั้งค่า API key ของ Claude ดูวิธีในไฟล์ .env.example', 'error');
+    const from = text;
+    setRewriting(true);
+    try {
+      const r = await api.rewriteFormal(from);
+      setFormal({ from, text: r.text });
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setRewriting(false);
+    }
+  }
+
+  function acceptFormal() {
+    setText(formal.text);
+    setFormal(null);
     requestAnimationFrame(() => box.current?.focus());
   }
 
@@ -233,12 +260,49 @@ export default function DailyPage() {
               <Sparkles size={17} />
               ดึงงานวันนี้มาช่วยเขียน
             </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={rewrite}
+              disabled={loading || rewriting || !text.trim()}
+              title={ai?.enabled ? 'ให้ Claude เรียบเรียงจากภาษาพูดเป็นภาษาทางการ (ส่งข้อความไปที่ Claude เฉพาะตอนกดปุ่มนี้)' : 'ต้องตั้งค่า API key ของ Claude ก่อน (ไฟล์ .env)'}
+            >
+              {rewriting ? <LoaderCircle size={17} className="animate-spin" /> : <WandSparkles size={17} />}
+              {rewriting ? 'กำลังเรียบเรียง…' : 'เรียบเรียงเป็นภาษาทางการ'}
+            </button>
             <button type="button" className="btn btn-ghost" onClick={copy} disabled={!text.trim()}>
               <ClipboardCopy size={17} />
               คัดลอกไปส่ง LINE
             </button>
             <span className="ml-auto hidden text-sm text-faint sm:inline">บันทึกเองระหว่างพิมพ์ · Ctrl + S</span>
           </div>
+
+          {formal && (
+            <div className="rise mt-4 rounded-lg border-2 border-cover-deep/40 bg-wash p-4" role="region" aria-label="ข้อความที่เรียบเรียงแล้ว">
+              <div className="mb-2 flex items-center gap-2">
+                <WandSparkles size={17} className="text-cover-deep" />
+                <h3 className="font-semibold text-cover-deep">เรียบเรียงเป็นภาษาทางการแล้ว</h3>
+                <button type="button" onClick={() => setFormal(null)} aria-label="ปิด" className="ml-auto grid size-8 place-items-center rounded-md text-mute hover:bg-paper hover:text-ink">
+                  <X size={18} />
+                </button>
+              </div>
+              <p className="text-[16px] leading-relaxed whitespace-pre-line">{formal.text}</p>
+              {formal.from !== text && <p className="mt-2 text-sm text-warn">ข้อความเดิมถูกแก้ไปหลังกดเรียบเรียง ถ้ากดใช้ จะแทนที่ข้อความปัจจุบันทั้งหมด</p>}
+              <div className="mt-3 flex flex-wrap gap-2.5">
+                <button type="button" className="btn btn-primary" onClick={acceptFormal}>
+                  <Check size={17} />
+                  ใช้ข้อความนี้
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={rewrite} disabled={rewriting}>
+                  เรียบเรียงใหม่
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => setFormal(null)}>
+                  ใช้ของเดิม
+                </button>
+              </div>
+              <p className="mt-2 text-[13px] text-faint">เรียบเรียงโดย Claude ตรวจชื่อ ตัวเลข และเลขพัสดุอีกครั้งก่อนใช้</p>
+            </div>
+          )}
         </section>
 
         <aside className="grid gap-5">

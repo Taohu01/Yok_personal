@@ -36,6 +36,8 @@ export const api = {
   daily: (date) => request(`/api/daily${qs({ date })}`),
   dailyStatus: () => request('/api/daily/status'),
   dailyNotes: (q) => request(`/api/daily/notes${qs({ q })}`),
+  rewriteInfo: () => request('/api/daily/rewrite'),
+  rewriteFormal: (text) => request('/api/daily/rewrite', { method: 'POST', body: JSON.stringify({ text }) }),
   saveDailyNote: (date, body) => request(`/api/daily/notes/${date}`, { method: 'PUT', body: JSON.stringify({ body }) }),
 
   imports: () => request('/api/imports'),
