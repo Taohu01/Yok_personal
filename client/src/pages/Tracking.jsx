@@ -7,6 +7,7 @@ import {
   CircleAlert,
   CircleCheck,
   ExternalLink,
+  FileDown,
   FileText,
   FileUp,
   LoaderCircle,
@@ -27,6 +28,7 @@ import { num, thaiShort, todayISO } from '../lib/thai.js';
 import { Reveal, SkeletonLeaf } from '../components/motion.jsx';
 import { PageHeader, SearchBox, Segmented, Strip } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
+import { shipmentsInView, withParcels } from '../lib/trackFilter.js';
 import TrackScan, { isScanFile, pastedFiles } from '../components/TrackScan.jsx';
 
 const STATE = {
@@ -412,21 +414,29 @@ export default function TrackingPage() {
   const pending = useMemo(() => (data?.pending || []).map((g) => ({ ...g, shown: g.invoices.filter(invoiceMatch) })).filter((g) => g.shown.length), [data, invoiceMatch]);
   const shipments = useMemo(
     () =>
-      (data?.shipments || []).filter((s) => {
-        if (byDate) {
-          // every status counts when looking back by date
-          const day = s.created_at.slice(0, 10);
-          const end = to || from;
-          if ((from && day < from) || (end && day > end)) return false;
-        } else {
-          if (show === 'active' && s.state === 'delivered') return false;
-          if (show === 'done' && s.state !== 'delivered') return false;
-        }
-        if (!needle) return true;
-        return s.parcels.some((p) => p.tracking.toLowerCase().includes(needle)) || s.note.toLowerCase().includes(needle) || s.invoices.some(invoiceMatch);
-      }),
-    [data, show, needle, invoiceMatch, byDate, from, to],
+      shipmentsInView(data?.shipments || [], { from, to, show }).filter(
+        (s) => !needle || s.parcels.some((p) => p.tracking.toLowerCase().includes(needle)) || s.note.toLowerCase().includes(needle) || s.invoices.some(invoiceMatch),
+      ),
+    [data, show, needle, invoiceMatch, from, to],
   );
+  // the PDF: branches with parcel numbers among the send-outs in view (the search box is not applied)
+  const pdfCount = useMemo(() => withParcels(shipmentsInView(data?.shipments || [], { from, to, show })).length, [data, from, to, show]);
+  async function exportPdf() {
+    setBusy('pdf');
+    try {
+      const qs = new URLSearchParams(byDate ? { from, to } : { show }).toString();
+      const res = await fetch(`/api/tracking/report.pdf?${qs}`);
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `ส่งออกไม่ได้ (${res.status})`);
+      const url = URL.createObjectURL(await res.blob());
+      const name = `เลขพัสดุ-${byDate ? (to && to !== from ? `${from}-ถึง-${to}` : from || `ถึง-${to}`) : todayISO()}.pdf`;
+      Object.assign(document.createElement('a'), { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy('');
+    }
+  }
   const dateTotal = useMemo(
     () => ({
       invoices: shipments.reduce((n, s) => n + s.invoices.length, 0),
@@ -506,6 +516,16 @@ export default function TrackingPage() {
           เพิ่มเลขพัสดุจาก Excel / รูป
         </button>
         <JtLinks codes={openCodes} label="เปิดเว็บ J&T" />
+        <button
+          type="button"
+          className="btn btn-outline"
+          disabled={!!busy || !pdfCount}
+          onClick={exportPdf}
+          title={pdfCount ? `บันทึกชื่อสาขากับเลขพัสดุ ${pdfCount} รอบส่งที่กำลังดูอยู่เป็น PDF` : 'ในรายการที่ดูอยู่ยังไม่มีสาขาที่มีเลขพัสดุ'}
+        >
+          {busy === 'pdf' ? <LoaderCircle size={18} className="animate-spin" /> : <FileDown size={18} />}
+          ส่งออก PDF เลขพัสดุ
+        </button>
         <input ref={input} type="file" accept=".pdf" multiple className="sr-only" tabIndex={-1} onChange={(e) => (importFiles(e.target.files), (e.target.value = ''))} />
       </PageHeader>
 

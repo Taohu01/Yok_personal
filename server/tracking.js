@@ -5,6 +5,8 @@
 import { db } from './db.js';
 import { parseInvoicePdf } from './parse/invoice.js';
 import { fileKind } from './parse/grid.js';
+import { capture } from './reportShot.js';
+import { isDate } from './util.js';
 
 const fail = (res, status, message) => res.status(status).json({ error: message });
 const utf8Name = (f) => Buffer.from(f.originalname, 'latin1').toString('utf8');
@@ -184,6 +186,19 @@ export function trackingRoutes(app, upload) {
   };
 
   app.get('/api/tracking', (req, res) => res.json(view()));
+
+  // the branches with parcel numbers among the send-outs in view, as a PDF (page: /tracking/report)
+  app.get('/api/tracking/report.pdf', safe(async (req, res) => {
+    const { from = '', to = '', show = 'active' } = req.query;
+    if ((from && !isDate(from)) || (to && !isDate(to))) return fail(res, 400, 'วันที่ไม่ถูกต้อง');
+    if (!['active', 'done', 'all'].includes(show)) return fail(res, 400, 'ตัวเลือกไม่ถูกต้อง');
+    const qs = new URLSearchParams(from || to ? { from, to } : { show }).toString();
+    const buf = await capture(`http://127.0.0.1:${req.socket.localPort}/tracking/report?${qs}`, 'pdf', { width: 800 });
+    const name = `เลขพัสดุ-${from || to ? [from, to].filter(Boolean).join('-ถึง-') : show}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="parcels.pdf"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    res.send(buf);
+  }));
 
   app.post('/api/tracking/invoices', upload.array('files', 50), safe(async (req, res) => {
     const files = req.files || [];

@@ -1,5 +1,5 @@
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { createElement, useEffect, useRef, useState } from 'react';
 import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive, PawPrint, NotebookText, HandCoins } from 'lucide-react';
 import { StoreProvider, useStore } from './lib/store.jsx';
 import { thaiShort, todayISO } from './lib/thai.js';
@@ -10,6 +10,7 @@ import TrackingPage from './pages/Tracking.jsx';
 import DailyPage from './pages/Daily.jsx';
 import DebtsPage from './pages/Debts.jsx';
 import DebtReportPage from './pages/DebtReport.jsx';
+import TrackReportPage from './pages/TrackReport.jsx';
 import HomePage from './pages/Home.jsx';
 import { SubtleNumber, useOpened } from './components/motion.jsx';
 import DeskCat from './components/cat/DeskCat.jsx';
@@ -255,7 +256,8 @@ function Shell() {
 }
 
 export default function App() {
-  // the report is a bare sheet: no menu, so it saves as a picture / PDF on its own
+  // the reports are bare sheets: no menu, so they save as a picture / PDF on their own
   const { pathname } = useLocation();
-  return <StoreProvider>{pathname === '/debts/report' ? <DebtReportPage /> : <Shell />}</StoreProvider>;
+  const bare = { '/debts/report': DebtReportPage, '/tracking/report': TrackReportPage }[pathname];
+  return <StoreProvider>{bare ? createElement(bare) : <Shell />}</StoreProvider>;
 }
