@@ -8,6 +8,7 @@ import {
   CircleCheck,
   ExternalLink,
   FileDown,
+  FileImage,
   FileText,
   FileUp,
   LoaderCircle,
@@ -421,14 +422,14 @@ export default function TrackingPage() {
   );
   // the PDF: branches with parcel numbers among the send-outs in view (the search box is not applied)
   const pdfCount = useMemo(() => withParcels(shipmentsInView(data?.shipments || [], { from, to, show })).length, [data, from, to, show]);
-  async function exportPdf() {
-    setBusy('pdf');
+  async function exportSheet(fmt) {
+    setBusy(fmt);
     try {
       const qs = new URLSearchParams(byDate ? { from, to } : { show }).toString();
-      const res = await fetch(`/api/tracking/report.pdf?${qs}`);
+      const res = await fetch(`/api/tracking/report.${fmt}?${qs}`);
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `ส่งออกไม่ได้ (${res.status})`);
       const url = URL.createObjectURL(await res.blob());
-      const name = `เลขพัสดุ-${byDate ? (to && to !== from ? `${from}-ถึง-${to}` : from || `ถึง-${to}`) : todayISO()}.pdf`;
+      const name = `เลขพัสดุ-${byDate ? (to && to !== from ? `${from}-ถึง-${to}` : from || `ถึง-${to}`) : todayISO()}.${fmt}`;
       Object.assign(document.createElement('a'), { href: url, download: name }).click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (e) {
@@ -516,16 +517,22 @@ export default function TrackingPage() {
           เพิ่มเลขพัสดุจาก Excel / รูป
         </button>
         <JtLinks codes={openCodes} label="เปิดเว็บ J&T" />
-        <button
-          type="button"
-          className="btn btn-outline"
-          disabled={!!busy || !pdfCount}
-          onClick={exportPdf}
-          title={pdfCount ? `บันทึกชื่อสาขากับเลขพัสดุ ${pdfCount} รอบส่งที่กำลังดูอยู่เป็น PDF` : 'ในรายการที่ดูอยู่ยังไม่มีสาขาที่มีเลขพัสดุ'}
-        >
-          {busy === 'pdf' ? <LoaderCircle size={18} className="animate-spin" /> : <FileDown size={18} />}
-          ส่งออก PDF เลขพัสดุ
-        </button>
+        {[
+          { fmt: 'pdf', icon: FileDown, label: 'ส่งออก PDF เลขพัสดุ', what: 'PDF' },
+          { fmt: 'png', icon: FileImage, label: 'ส่งออกรูปภาพ', what: 'รูปภาพ (PNG)' },
+        ].map(({ fmt, icon: Icon, label, what }) => (
+          <button
+            key={fmt}
+            type="button"
+            className="btn btn-outline"
+            disabled={!!busy || !pdfCount}
+            onClick={() => exportSheet(fmt)}
+            title={pdfCount ? `บันทึกชื่อสาขากับเลขพัสดุ ${pdfCount} รอบส่งที่กำลังดูอยู่เป็น${what}` : 'ในรายการที่ดูอยู่ยังไม่มีสาขาที่มีเลขพัสดุ'}
+          >
+            {busy === fmt ? <LoaderCircle size={18} className="animate-spin" /> : <Icon size={18} />}
+            {label}
+          </button>
+        ))}
         <input ref={input} type="file" accept=".pdf" multiple className="sr-only" tabIndex={-1} onChange={(e) => (importFiles(e.target.files), (e.target.value = ''))} />
       </PageHeader>
 

@@ -187,16 +187,18 @@ export function trackingRoutes(app, upload) {
 
   app.get('/api/tracking', (req, res) => res.json(view()));
 
-  // the branches with parcel numbers among the send-outs in view, as a PDF (page: /tracking/report)
-  app.get('/api/tracking/report.pdf', safe(async (req, res) => {
+  // the branches with parcel numbers among the send-outs in view, as a PDF or a picture (page: /tracking/report)
+  app.get('/api/tracking/report.:fmt', safe(async (req, res) => {
+    const fmt = req.params.fmt;
+    if (fmt !== 'pdf' && fmt !== 'png') return fail(res, 404, 'ส่งออกได้เฉพาะ .pdf และ .png');
     const { from = '', to = '', show = 'active' } = req.query;
     if ((from && !isDate(from)) || (to && !isDate(to))) return fail(res, 400, 'วันที่ไม่ถูกต้อง');
     if (!['active', 'done', 'all'].includes(show)) return fail(res, 400, 'ตัวเลือกไม่ถูกต้อง');
     const qs = new URLSearchParams(from || to ? { from, to } : { show }).toString();
-    const buf = await capture(`http://127.0.0.1:${req.socket.localPort}/tracking/report?${qs}`, 'pdf', { width: 800 });
-    const name = `เลขพัสดุ-${from || to ? [from, to].filter(Boolean).join('-ถึง-') : show}.pdf`;
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="parcels.pdf"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    const buf = await capture(`http://127.0.0.1:${req.socket.localPort}/tracking/report?${qs}`, fmt, { width: 800 });
+    const name = `เลขพัสดุ-${from || to ? [from, to].filter(Boolean).join('-ถึง-') : show}.${fmt}`;
+    res.setHeader('Content-Type', fmt === 'png' ? 'image/png' : 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="parcels.${fmt}"; filename*=UTF-8''${encodeURIComponent(name)}`);
     res.send(buf);
   }));
 
