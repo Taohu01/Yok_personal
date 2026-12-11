@@ -51,6 +51,10 @@ const COLORS = 'glacier sage black white silver gold gray grey blue green red pi
 const THAI_COLORS = ['ดำ', 'ขาว', 'เงิน', 'ทอง', 'เทา', 'น้ำเงิน', 'ฟ้า', 'เขียว', 'แดง', 'ชมพู', 'ม่วง', 'ส้ม', 'เหลือง', 'ครีม', 'น้ำตาล', 'บรอนซ์'];
 // words that go in front of a colour in phone names: "MIDNIGHT BLACK", "OCEAN BLUE", "STARWISH PURPLE"
 const MODIFIERS = 'star cobalt light dark deep midnight starry space rose sky ice natural desert jet sierra alpine pacific bolt pale mist cosmic phantom awesome icy ocean urban lunar ink arc helios starwish wander vast sparkling orchid palm burgundy titanium graphite aurora glacier'.split(' ');
+// "4/128GB", "8+256", "128GB", "1TB": RAM/storage, after which a name only has specs and the colour
+const MEMORY = /^\d+[/+]\d+(gb|tb)?$|^\d+(gb|tb)$/i;
+const PLAIN = /^[A-Za-z]{2,}$/;
+const SPEC_WORDS = 'adp asp lte wifi esim sim dual nfc new with and std gen'.split(' ');
 // "DARK-COFFEE": the last part after a hyphen counts
 const isColorWord = (w) => {
   const t = w.toLowerCase().split('-').pop();
@@ -69,7 +73,7 @@ export const isColor = (s) => {
  * A long spec line ("GALAXY A07 5G 6/128, 6.7" ..., Black") keeps the part before the first comma.
  */
 export function splitName(text) {
-  const s0 = norm(text).replace(/[#*]+$/, '').trim();
+  const s0 = norm(text).replace(/[\s#*~_|]+$/, '').trim(); // OCR leaves "~~" or "|" after a name
   // "... Black w/std" / "... BLACK (ปุ่มกด)": look for the colour in front of the tail, keep the tail on the name
   const tail = s0.match(/\s+((?:w\/\s?std|\([^()]*\))(?:\s+(?:w\/\s?std|\([^()]*\)))*)$/i);
   if (tail) {
@@ -86,11 +90,18 @@ export function splitName(text) {
   const dash = s.match(/^(.*\S)\s+[-–]\s+([^-–]{2,25})$/);
   if (dash && isColor(dash[2])) return { product: dash[1], color: dash[2] };
   const words = s.split(' ');
+  // after the memory ("4/128GB", "8+256", "128GB") plain words are the colour's name, whatever they are:
+  // "... 4/128GB G100U 6000MAH 45W SHADOW BLACK", "... 4+128 Dive Blue", "... 12/256GB 45W RED BLAZE"
+  const mem = words.findLastIndex((w) => MEMORY.test(w));
+  let run = words.length;
+  if (mem > 0) while (run - 1 > mem && PLAIN.test(words[run - 1]) && !SPEC_WORDS.includes(words[run - 1].toLowerCase())) run--;
   if (words.length > 1 && isColorWord(words.at(-1))) {
     let k = words.length - 1;
     while (k > 1 && MODIFIERS.includes(words[k - 1].toLowerCase())) k--;
+    k = Math.min(k, run);
     return { product: words.slice(0, k).join(' '), color: words.slice(k).join(' ') };
   }
+  if (run < words.length && words.slice(run).some((w) => isColorWord(w))) return { product: words.slice(0, run).join(' '), color: words.slice(run).join(' ') };
   return { product: s, color: '' };
 }
 
@@ -241,6 +252,11 @@ export function supplierFromText(text, known = []) {
   const hit = knownIn(head.join(' '), known);
   if (hit) return hit;
   for (const l of head) {
+    const by = l.match(/\bpower+ed\s+by\s+([A-Z][\w-]{2,})/i); // "Powered by SHOPNAME"
+    if (by) return by[1];
+  }
+  for (const l of head) {
+    if (/\b(i|smart|head|ear|micro)phones?\b/i.test(l) && !/(TELECOM|MOBILE|SHOP|STORE|MART)/i.test(l)) continue; // a model, not a shop
     const m = l.match(/\b([A-Z][A-Za-z0-9&]*(?:TELECOM|MOBILE|PHONE|SHOP|STORE|MART)[A-Za-z]*|[A-Z][A-Za-z0-9&]+\s(?:TELECOM|MOBILE|PHONE|SHOP|STORE|MART))\b/i);
     if (m) return m[1];
   }

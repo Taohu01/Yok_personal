@@ -50,9 +50,10 @@ const numOr = (v) => (v === null || v === undefined || v === '' || !Number.isFin
  */
 export function mergeStock(items) {
   const lines = new Map();
-  for (const it of items) {
+  const keys = itemKeys(items);
+  for (const [i, it] of items.entries()) {
     if (!String(it.product ?? '').trim()) continue;
-    const k = sameItemKey(it);
+    const k = keys[i];
     const qty = numOr(it.qty);
     const price = numOr(it.price);
     const retail = numOr(it.retail);
@@ -65,6 +66,8 @@ export function mergeStock(items) {
     if (price !== null && (l.price === null || price < l.price)) l.price = price;
     if (retail !== null && (l.retail === null || retail < l.retail)) l.retail = retail;
     if (!l.brand && it.brand) l.brand = it.brand;
+    l.color = fuller(l.color, it.color);
+    l.product = shorter(l.product, it.product);
   }
   return [...lines.values()]
     .filter((l) => l.qty !== 0)
@@ -76,17 +79,99 @@ export function mergeStock(items) {
  * count ("Samsung Galaxy A07 4+64GB w/std Black" = "Galaxy A07 4/64 BLACK").
  */
 export function sameItemKey(it) {
-  const name = compact(
-    String(it.product ?? '')
-      .replace(/\bw\/\s*std\b/gi, ' ') // "with standard accessories", some lists add it
-      .replace(/\b(samsung|galaxy|apple|xiaomi|xmi)\b/gi, ' ')
-      .replace(/(\d)\s*\+\s*(\d)/g, '$1/$2') // 4+64 = 4/64
-      .replace(/(\d)\s*gb\b/gi, '$1'),
-  );
-  return `${name}|${compact(it.color)}`;
+  return `${modelKey(it.product)}|${colorOf(it)}`;
 }
 
-const priceOf = (o) => (o.price ?? o.retail ?? null);
+const MEMORY = /^\d+\/\d+(gb|tb)?$|^\d+(gb|tb)$/i;
+// written after a model by some lists only: chip, battery, charger, "ADP" (with adapter), lot "V1"
+const SPEC = /^(\d+(mah|w)|adp|asp|w\/std|v\d)$/i;
+
+/**
+ * The model without what only some suppliers write: brand in front, and after the memory
+ * ("4/128GB") nothing counts, so "SAMSUNG A57 5G 8/128GB 1580 5000MAH 45W" = "GALAXY A57 5G 8/128"
+ * and "Infinix Hot 70 4+128 w/std" = "INFINIX HOT 70 4/128GB G100U 6000MAH 45W".
+ */
+function modelParts(product) {
+  const words = String(product ?? '')
+    .replace(/\bw\/\s*std\b/gi, ' ') // "with standard accessories"
+    .replace(/(\d)\s*\+\s*(\d)/g, '$1/$2') // 4+64 = 4/64
+    .replace(/(\d)\s*\/\s*(\d)/g, '$1/$2')
+    .split(/\s+/)
+    .filter((w) => w && !/^(samsung|galaxy|apple|xiaomi|xmi)$/i.test(w) && !SPEC.test(w));
+  const mem = words.findIndex((w) => MEMORY.test(w));
+  const kept = mem >= 0 ? words.slice(0, mem + 1) : words;
+  // plain words left after the memory, when the colour stayed in the name ("... 45W QUIET VIOLET")
+  const rest = mem >= 0 ? words.slice(mem + 1).filter((w) => /^[a-z]{3,}$/i.test(w)) : [];
+  return { model: compact(kept.join(' ').replace(/(\d)\s*gb\b/gi, '$1')), rest: rest.join(' ') };
+}
+const modelKey = (product) => modelParts(product).model;
+/** The colour to match on: its own, or what's left of the name after the memory when it has none. */
+const colorOf = (it) => colorWords(String(it.color ?? '').trim() || modelParts(it.product).rest).join(' ');
+
+// a colour written in Thai or spelt another way -> one English word
+const COLOR_WORDS = {
+  ดำ: 'black', สีดำ: 'black', ขาว: 'white', สีขาว: 'white', เทา: 'gray', grey: 'gray', เงิน: 'silver', ทอง: 'gold',
+  น้ำเงิน: 'blue', ฟ้า: 'blue', เขียว: 'green', ม่วง: 'purple', ชมพู: 'pink', แดง: 'red', ส้ม: 'orange',
+  เหลือง: 'yellow', ครีม: 'cream', น้ำตาล: 'brown', ไวโอเล็ต: 'violet', lavendar: 'lavender', colour: '', color: '', สี: '',
+};
+
+/** "Midnight-Black" -> ['black', 'midnight'], "สีดำ" -> ['black']: the colour's words, sorted. */
+export function colorWords(color) {
+  return [...new Set(
+    low(color)
+      .split(/[^a-z0-9฀-๿]+/)
+      .map((w) => (w in COLOR_WORDS ? COLOR_WORDS[w] : w.startsWith('สี') && COLOR_WORDS[w.slice(2)] ? COLOR_WORDS[w.slice(2)] : w))
+      .filter(Boolean),
+  )].sort();
+}
+
+/**
+ * The matching key of each item, in order. Same as sameItemKey, plus: within one model, a colour
+ * written shorter by one supplier ("Violet") joins a longer one of another ("Light Violet") when
+ * that is the only colour of the model it could be, and no supplier lists both as separate colours.
+ */
+export function itemKeys(items) {
+  const models = new Map(); // model -> colour -> Set(supplier)
+  const parts = items.map((it) => {
+    const m = modelKey(it.product);
+    const c = colorOf(it);
+    if (!models.has(m)) models.set(m, new Map());
+    const cs = models.get(m);
+    if (!cs.has(c)) cs.set(c, new Set());
+    cs.get(c).add(low(it.supplier));
+    return [m, c];
+  });
+  const alias = new Map(); // `${model}|${colour}` -> the colour it joins
+  for (const [m, cs] of models) {
+    const colours = [...cs.keys()].filter(Boolean);
+    const within = (a, b) => a !== b && a.split(' ').every((w) => b.split(' ').includes(w));
+    for (const a of colours) {
+      const longer = colours.filter((b) => within(a, b));
+      if (longer.length !== 1) continue;
+      const b = longer[0];
+      if (colours.some((x) => x !== b && within(x, b) && x !== a)) continue; // b could be more than one of them
+      if ([...cs.get(a)].some((s) => cs.get(b).has(s))) continue; // one supplier sells both: two colours
+      alias.set(`${m}|${a}`, b);
+    }
+  }
+  return parts.map(([m, c]) => `${m}|${alias.get(`${m}|${c}`) ?? c}`);
+}
+
+/** Of two names of one model, the plain one (other lists add chip, battery, charger). */
+const plainLen = (s) => String(s ?? '').replace(/\bw\/\s*std\b/gi, '').replace(/\s+/g, ' ').trim().length;
+const shorter = (a, b) => (String(b ?? '').trim() && plainLen(b) < plainLen(a) ? String(b).trim() : a);
+
+/** Of two spellings of one colour, the one that says more ("Light Violet" over "Violet"). */
+const fuller = (a, b) => {
+  const x = String(a ?? '').trim();
+  const y = String(b ?? '').trim();
+  const [nx, ny] = [colorWords(x).length, colorWords(y).length];
+  if (ny !== nx) return ny > nx ? y : x;
+  return !/[a-z]/i.test(x) && /[a-z]/i.test(y) ? y : x; // as many words: the English one, like the model names
+
+};
+
+const priceOf = (o) =>(o.price ?? o.retail ?? null);
 
 /**
  * Each model and colour with every supplier's offer, cheapest first (an offer with no price last).
@@ -95,16 +180,19 @@ const priceOf = (o) => (o.price ?? o.retail ?? null);
  */
 export function compareStock(items) {
   const groups = new Map();
-  for (const it of items) {
+  const keys = itemKeys(items);
+  for (const [i, it] of items.entries()) {
     if (!String(it.product ?? '').trim() || !it.supplier) continue;
-    const key = sameItemKey(it);
+    const key = keys[i];
     const g = groups.get(key) || { key, product: String(it.product).trim(), color: String(it.color ?? '').trim(), offers: [] };
     const price = numOr(it.price);
     const retail = numOr(it.retail);
     const qty = numOr(it.qty);
     // one supplier listing the same thing twice: keep its cheaper line
     const had = g.offers.find((o) => o.supplier.toLowerCase() === String(it.supplier).toLowerCase());
-    const offer = { id: it.id, supplier: it.supplier, price, retail, qty };
+    const offer = { id: it.id, supplier: it.supplier, color: String(it.color ?? '').trim(), price, retail, qty };
+    g.color = fuller(g.color, it.color);
+    g.product = shorter(g.product, it.product);
     if (!had) g.offers.push(offer);
     else if (priceOf(offer) !== null && (priceOf(had) === null || priceOf(offer) < priceOf(had))) Object.assign(had, offer);
     groups.set(key, g);

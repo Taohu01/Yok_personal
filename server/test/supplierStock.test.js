@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 process.env.YOK_DB = ':memory:';
 const { rowsFromGrid, rowsFromGrids, rowsFromText, splitName, isColor } = await import('../parse/supplierStock.js');
 const { saveStock, stockView } = await import('../supplierStock.js');
-const { searchStock, pickList, mergeStock, compareStock, cheapestIds } = await import('../../client/src/lib/stockSearch.js');
+const { searchStock, pickList, mergeStock, compareStock, cheapestIds, colorWords } = await import('../../client/src/lib/stockSearch.js');
 const { stockXlsx } = await import('../stockExport.js');
 
 test('colour comes off the end of a name', () => {
@@ -184,4 +184,49 @@ test('the same model at several suppliers lines up cheapest first', () => {
   assert.equal(black.spread, 200);
   assert.equal(blue.offers.length, 1);
   assert.deepEqual([...cheapestIds(items)], [2]);
+});
+
+test('colours written differently still pair up', () => {
+  assert.deepEqual(colorWords('สีดำ'), ['black']);
+  assert.deepEqual(colorWords('Grey'), colorWords('เทา'));
+  assert.deepEqual(colorWords('Midnight-Black'), ['black', 'midnight']);
+  const items = [
+    { id: 1, supplier: 'ซัพ ก', product: 'Phonex A5 4/64', color: 'Violet', qty: 2, price: 4900 },
+    { id: 2, supplier: 'ซัพ ข', product: 'PHONEX A5 4/64', color: 'Light Violet', qty: 1, price: 4700 },
+    { id: 3, supplier: 'ซัพ ข', product: 'Phonex A5 4/64', color: 'ดำ', qty: 1, price: 4700 },
+    { id: 4, supplier: 'ซัพ ก', product: 'Phonex A5 4/64', color: 'Black', qty: 3, price: 4800 },
+    // one supplier sells Blue and Light Blue: two colours, not one
+    { id: 5, supplier: 'ซัพ ก', product: 'Phonex A9', color: 'Blue', qty: 1, price: 6000 },
+    { id: 6, supplier: 'ซัพ ก', product: 'Phonex A9', color: 'Light Blue', qty: 1, price: 6000 },
+    { id: 7, supplier: 'ซัพ ข', product: 'Phonex A9', color: 'Blue', qty: 1, price: 5900 },
+  ];
+  const got = compareStock(items).map((g) => [g.product, g.color, g.offers.map((o) => o.id).join(',')]);
+  assert.deepEqual(got, [
+    ['Phonex A5 4/64', 'Black', '3,4'],
+    ['Phonex A5 4/64', 'Light Violet', '2,1'],
+    ['Phonex A9', 'Blue', '7,5'],
+    ['Phonex A9', 'Light Blue', '6'],
+  ]);
+  assert.equal(mergeStock(items).find((l) => l.color === 'Light Violet').qty, 3);
+});
+
+test('one model written with or without chip, battery and charger specs', () => {
+  const items = [
+    { id: 1, supplier: 'ซัพ ก', product: 'PHONEX HOT 7 4/128GB G100U 6000MAH 45W', color: 'DIVE BLUE', qty: 1, price: 5046 },
+    { id: 2, supplier: 'ซัพ ข', product: 'Phonex Hot 7 4+128 w/std', color: 'Dive Blue', qty: 2, price: 5045 },
+    { id: 3, supplier: 'ซัพ ค', product: 'PHONEX HOT 7 4/128GB ADP', color: 'Blue', qty: 1, price: 5100 },
+    // the colour left in the name: still a colour, not "every colour of the model"
+    { id: 4, supplier: 'ซัพ ก', product: 'PHONEX HOT 7 4/128GB G100U 6000MAH 45W QUIET VIOLET', color: '', qty: 1, price: 5046 },
+    { id: 5, supplier: 'ซัพ ข', product: 'Phonex Hot 7 4+128 w/std', color: 'Quiet Violet', qty: 1, price: 5045 },
+    // 5G is another model
+    { id: 6, supplier: 'ซัพ ค', product: 'PHONEX HOT 7 5G 4/128GB', color: 'Dive Blue', qty: 1, price: 6000 },
+  ];
+  const got = compareStock(items).map((g) => [g.product, g.color, g.offers.map((o) => o.id).join(',')]);
+  assert.deepEqual(got, [
+    ['Phonex Hot 7 4+128 w/std', 'DIVE BLUE', '2,1,3'],
+    ['Phonex Hot 7 4+128 w/std', 'Quiet Violet', '5,4'],
+    ['PHONEX HOT 7 5G 4/128GB', 'Dive Blue', '6'],
+  ]);
+  assert.deepEqual(splitName('PHONEX SMART 2 4/128GB G81U 7500MAH 45W SHADOW BLACK ~~'), { product: 'PHONEX SMART 2 4/128GB G81U 7500MAH 45W', color: 'SHADOW BLACK' });
+  assert.deepEqual(splitName('Phonex Hot 7 4+128 Dive Blue w/std'), { product: 'Phonex Hot 7 4+128 w/std', color: 'Dive Blue' });
 });

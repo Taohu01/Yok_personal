@@ -130,28 +130,7 @@ export function StockPanel({ stock, onChange, onClose }) {
               <input value={force} onChange={(e) => setForce(e.target.value)} list="po-suppliers" placeholder="ระบบหาให้เอง" className="field py-1.5" />
             </label>
           </div>
-          {report && (
-            <ul className="grid gap-1.5" aria-label="ผลการนำเข้า">
-              {report.files.map((f) => (
-                <li key={f.filename} className={['rounded-[10px] border px-3 py-2 text-[14px]', f.error ? 'border-danger/40 bg-danger/5' : 'border-seam-soft bg-paper'].join(' ')}>
-                  <span className="font-semibold">{f.filename}</span>
-                  {f.error ? (
-                    <span className="block text-danger">{f.error}</span>
-                  ) : (
-                    <span className="block text-mute">
-                      → <span className="font-semibold text-cover-deep">{f.supplier}</span> ({f.how}) · {num(f.items)} รายการ
-                    </span>
-                  )}
-                </li>
-              ))}
-              {report.saved.map((s) => (
-                <li key={s.supplier} className="px-1 text-[13px] text-mute">
-                  {s.supplier}: บันทึก {num(s.saved)} รายการ{s.replaced ? ` แทนของเดิม ${num(s.replaced)} รายการ` : ''}
-                  {s.brands.length ? ` (เฉพาะ ${s.brands.join(', ')})` : ''}
-                </li>
-              ))}
-            </ul>
-          )}
+          {report && <ImportReport report={report} onClose={() => setReport(null)} />}
         </div>
 
         {/* what's in */}
@@ -284,6 +263,7 @@ function PriceCompare({ items }) {
                             ].join(' ')}
                           >
                             {o.supplier}
+                            {o.color && o.color.toLowerCase() !== g.color.toLowerCase() && <span className="text-[11px] text-mute">({o.color})</span>}
                             <span>{p === null ? 'ไม่มีราคา' : money(p)}</span>
                             {o.price === null && o.retail !== null && <span className="text-[11px] text-mute">(ปลีก)</span>}
                             {o.qty === 0 ? <span className="text-[11px]">หมด</span> : o.qty > 0 ? <span className="text-[11px] text-mute">เหลือ {num(o.qty)}</span> : null}
@@ -393,6 +373,60 @@ export function ProductPicker({ value, onChange, onPick, items, inputRef, ...res
         </ul>,
           document.body,
         )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- what an import did
+/** Folded to one card: what was saved per supplier; the per-file list opens on a click. Files that failed stay in view. */
+function ImportReport({ report, onClose }) {
+  const [open, setOpen] = useState(false);
+  const failed = report.files.filter((f) => f.error);
+  const ok = report.files.filter((f) => !f.error);
+  return (
+    <div className="rounded-[10px] border border-seam-soft bg-paper text-[14px]" aria-label="ผลการนำเข้า">
+      <div className="flex items-center gap-2 px-3 py-2">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <ChevronDown size={16} className={['shrink-0 transition-transform', open ? '' : '-rotate-90'].join(' ')} />
+          <span className="font-semibold">
+            นำเข้า {num(report.files.length)} ไฟล์
+            {failed.length > 0 && <span className="text-danger"> · อ่านไม่ได้ {num(failed.length)}</span>}
+          </span>
+          <span className="text-[12px] text-mute">{open ? 'ซ่อนรายไฟล์' : 'ดูรายไฟล์'}</span>
+        </button>
+        <button type="button" onClick={onClose} className="btn btn-ghost min-h-7 px-1.5 py-0.5 text-mute" aria-label="ปิดผลการนำเข้า">
+          <X size={15} />
+        </button>
+      </div>
+      <ul className="grid gap-0.5 border-t border-seam-soft px-3 py-2 text-[13px]">
+        {report.saved.map((s) => (
+          <li key={s.supplier}>
+            <span className="font-semibold text-cover-deep">{s.supplier}</span>
+            <span className="text-mute">
+              {' '}
+              บันทึก {num(s.saved)} รายการ{s.replaced ? ` แทนของเดิม ${num(s.replaced)}` : ''}
+              {s.brands.length ? ` (เฉพาะ ${s.brands.join(', ')})` : ''}
+            </span>
+          </li>
+        ))}
+        {failed.map((f) => (
+          <li key={f.filename} className="text-danger">
+            <span className="font-semibold">{f.filename}</span> · {f.error}
+          </li>
+        ))}
+      </ul>
+      {open && ok.length > 0 && (
+        <ul className="max-h-64 overflow-auto border-t border-seam-soft px-3 py-1.5 text-[13px]">
+          {ok.map((f) => (
+            <li key={f.filename} className="flex gap-2 border-b border-seam-soft py-1 last:border-0">
+              <span className="min-w-0 flex-1 truncate">{f.filename}</span>
+              <span className="shrink-0 text-mute">
+                → <span className="font-semibold text-cover-deep">{f.supplier}</span> ({f.how}) · {num(f.items)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

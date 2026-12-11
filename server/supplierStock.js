@@ -78,9 +78,13 @@ export function saveStock(supplier, rows, source = '') {
 /** One uploaded file -> { rows, supplier, how } (how = where the supplier's name came from). */
 async function readOne(f, name, known, unnamed) {
   if (isImage(name, f.mimetype)) {
+    // psm 4 reads most lists best, but where the prices sit far right of the names it splits each
+    // line in two and finds nothing; psm 6 keeps those lines whole. Whichever finds more rows wins.
     const text = await ocrImage(f.buffer, { langs: ['eng'], psm: '4' });
-    const rows = rowsFromText(text);
-    const printed = supplierFromText(text, known);
+    const whole = await ocrImage(f.buffer, { langs: ['eng'], psm: '6' });
+    const [a, b] = [rowsFromText(text), rowsFromText(whole)];
+    const rows = b.length > a.length ? b : a;
+    const printed = supplierFromText(text, known) || supplierFromText(whole, known);
     const match = printed && known.find((k) => sameName(k, printed));
     if (printed) return { rows, supplier: match || printed, how: 'ชื่อในรูป' };
     return { rows, supplier: unnamed, how: 'รูปที่ไม่มีชื่อ' };
