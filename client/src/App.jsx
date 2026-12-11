@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { createElement, useEffect, useRef, useState } from 'react';
-import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive, PawPrint, NotebookText, HandCoins } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive, PawPrint, NotebookText, HandCoins, ClipboardList } from 'lucide-react';
 import { StoreProvider, useStore } from './lib/store.jsx';
 import { thaiShort, todayISO } from './lib/thai.js';
 import CardsPage from './pages/Cards.jsx';
@@ -12,6 +12,8 @@ import DebtsPage from './pages/Debts.jsx';
 import DebtReportPage from './pages/DebtReport.jsx';
 import TrackReportPage from './pages/TrackReport.jsx';
 import HomePage from './pages/Home.jsx';
+import PurchasePage from './pages/Purchase.jsx';
+import PurchaseReportPage from './pages/PurchaseReport.jsx';
 import { SubtleNumber, useOpened } from './components/motion.jsx';
 import DeskCat from './components/cat/DeskCat.jsx';
 import { CalculatorButton } from './components/Calculator.jsx';
@@ -206,6 +208,7 @@ function Shell() {
           <NavItem to="/" end icon={House} label="หน้าแรก" short="หน้าแรก" />
           <NavItem to="/cards" icon={NotebookPen} label="การ์ดงาน" short="การ์ด" count={doing} alert={due ? { count: due, title: `งานถึงกำหนด ${due} งาน` } : null} />
           <NavItem to="/stock" icon={Boxes} label="สต๊อกสินค้า" short="สต๊อก" count={latestQty} />
+          <NavItem to="/purchase" icon={ClipboardList} label="ใบสั่งซื้อ" short="สั่งซื้อ" />
           <NavItem to="/sales" icon={ReceiptText} label="สรุปยอดรายวัน" short="ยอดขาย" count={salesToday?.bills || null} />
           <NavItem to="/tracking" icon={Truck} label="ติดตามสินค้า" short="ติดตาม" />
           <NavItem to="/debts" icon={HandCoins} label="ติดตามทวงหนี้" short="ทวงหนี้" />
@@ -241,6 +244,7 @@ function Shell() {
           <Route path="/" element={<HomePage />} />
           <Route path="/cards" element={<CardsPage />} />
           <Route path="/stock" element={<StockPage />} />
+          <Route path="/purchase" element={<PurchasePage />} />
           <Route path="/sales" element={<SalesPage />} />
           <Route path="/tracking" element={<TrackingPage />} />
           <Route path="/daily" element={<DailyPage />} />
@@ -258,6 +262,6 @@ function Shell() {
 export default function App() {
   // the reports are bare sheets: no menu, so they save as a picture / PDF on their own
   const { pathname } = useLocation();
-  const bare = { '/debts/report': DebtReportPage, '/tracking/report': TrackReportPage }[pathname];
+  const bare = { '/debts/report': DebtReportPage, '/tracking/report': TrackReportPage, '/purchase/report': PurchaseReportPage }[pathname];
   return <StoreProvider>{bare ? createElement(bare) : <Shell />}</StoreProvider>;
 }

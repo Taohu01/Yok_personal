@@ -1,0 +1,102 @@
+// ใบสั่งซื้อ: branches, each branch's lines, and the office's view added up by supplier. Made-up names only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+process.env.YOK_DB = ':memory:';
+const { addBranch, addBranches, listBranches, updateBranch, removeBranch, addLine, updateLine, dayOrders, approveLines, poSettings, savePoSettings } = await import('../purchase.js');
+const { bySupplier, supplierText, NO_SUPPLIER, OFFICE } = await import('../../client/src/lib/purchase.js');
+
+const D = '2030-03-14';
+
+test('branches pasted as a list: code, kind, duplicates skipped', () => {
+  const r = addBranches('อฟ ออฟฟิศ\nกข สาขาทดสอบหนึ่ง\n\nสาขาทดสอบสอง\nคง สาขาทดสอบสาม (Franchise)\nกข สาขาทดสอบหนึ่ง');
+  assert.equal(r.added.length, 4);
+  assert.deepEqual(r.skipped, ['สาขาทดสอบหนึ่ง']);
+  const all = listBranches();
+  const by = Object.fromEntries(all.map((b) => [b.name, b]));
+  assert.equal(by['ออฟฟิศ'].kind, 'office');
+  assert.equal(by['สาขาทดสอบหนึ่ง'].code, 'กข');
+  assert.equal(by['สาขาทดสอบสอง'].code, '');
+  assert.equal(Object.values(by).find((b) => b.code === 'คง').kind, 'franchise');
+  assert.throws(() => addBranch({ name: 'สาขาทดสอบสอง' }), /มีสาขา/);
+});
+
+test('lines for a day, then grouped by supplier with branch breakdown', () => {
+  const [, one, two, three] = listBranches();
+  addLine({ date: D, branch_id: one.id, product: 'โทรศัพท์ A 128GB', qty: 2, supplier: 'ซัพทดสอบ' });
+  addLine({ date: D, branch_id: two.id, product: 'โทรศัพท์ a  128gb', qty: 1, supplier: 'ซัพทดสอบ ', note: 'สีดำ' });
+  addLine({ date: D, branch_id: three.id, product: 'ฟิล์มกันรอย', qty: 5, supplier: '' });
+  const l = addLine({ date: D, branch_id: one.id, product: 'สายชาร์จ', qty: 3, supplier: 'ซัพอีกเจ้า' });
+  addLine({ date: '2030-03-15', branch_id: one.id, product: 'อื่น', qty: 1, supplier: 'ซัพทดสอบ' });
+  updateLine(l.id, { qty: 4 });
+
+  const day = dayOrders(D);
+  assert.equal(day.lines.length, 4);
+  assert.ok(day.suppliers.includes('ซัพทดสอบ'));
+  assert.equal(day.days.length, 2);
+
+  const g = bySupplier(day.lines, day.branches);
+  assert.deepEqual(g.map((x) => x.supplier), ['ซัพทดสอบ', 'ซัพอีกเจ้า', '']);
+  const phone = g[0].items[0];
+  assert.equal(phone.qty, 3);
+  assert.deepEqual(phone.branches.map((b) => [b.code, b.qty]), [['กข', 2], ['', 1]]);
+  assert.deepEqual(phone.notes, ['สาขาทดสอบสอง: สีดำ']);
+  assert.equal(g[1].qty, 4);
+  assert.equal(phone.buyer, OFFICE);
+  // a franchise buys in its own name
+  assert.equal(g[2].items[0].buyer, listBranches()[3].name);
+
+  const text = supplierText(g[0], D);
+  assert.match(text, /^ใบสั่งซื้อ ซัพทดสอบ\nวันที่ 14 มีนาคม 2573/);
+  assert.match(text, /1\. โทรศัพท์ A 128GB × 3\n/);
+  assert.match(supplierText(g[2], D), /ฟิล์มกันรอย × 5 \(สาขาทดสอบสาม\)/);
+  assert.match(text, /รวม 1 รายการ · 3 ชิ้น$/);
+  assert.match(supplierText(g[2], D), new RegExp(`^ใบสั่งซื้อ ${NO_SUPPLIER}`));
+});
+
+test('a branch with orders is only hidden, an empty one is deleted', () => {
+  const [, one, two] = listBranches();
+  assert.deepEqual(removeBranch(one.id), { deleted: false });
+  assert.equal(listBranches().find((b) => b.id === one.id).active, false);
+  updateBranch(one.id, { active: true, code: 'ขค' });
+  assert.equal(listBranches().find((b) => b.id === one.id).code, 'ขค');
+  const extra = addBranch({ name: 'สาขาว่าง' });
+  assert.deepEqual(removeBranch(extra.id), { deleted: true });
+  assert.throws(() => updateBranch(two.id, { name: 'ออฟฟิศ' }), /มีสาขา/);
+});
+
+test('bad lines are refused', () => {
+  const [, one] = listBranches();
+  assert.throws(() => addLine({ date: D, branch_id: one.id, product: '  ' }));
+  assert.throws(() => addLine({ date: 'x', branch_id: one.id, product: 'ก' }));
+  assert.throws(() => addLine({ date: D, branch_id: 9999, product: 'ก' }), /ไม่พบสาขา/);
+});
+
+test('colour splits a row; franchise and office never merge; approver per row', () => {
+  const [, one, two, three] = listBranches();
+  const E = '2030-04-01';
+  const a = addLine({ date: E, branch_id: one.id, product: 'รุ่นทดสอบ', color: 'ดำ', qty: 1, supplier: 'ซัพ ก' });
+  addLine({ date: E, branch_id: two.id, product: 'รุ่นทดสอบ', color: 'ดำ', qty: 2, supplier: 'ซัพ ก' });
+  addLine({ date: E, branch_id: two.id, product: 'รุ่นทดสอบ', color: 'ขาว', qty: 1, supplier: 'ซัพ ก' });
+  addLine({ date: E, branch_id: three.id, product: 'รุ่นทดสอบ', color: 'ดำ', qty: 4, supplier: 'ซัพ ก' });
+  let [g] = bySupplier(dayOrders(E).lines, listBranches());
+  assert.deepEqual(g.items.map((it) => [it.color, it.buyer, it.qty]), [['ขาว', OFFICE, 1], ['ดำ', OFFICE, 3], ['ดำ', three.name, 4]]);
+  assert.deepEqual(approveLines([a.id], 'ผู้อนุมัติ 1'), { updated: 1 });
+  [g] = bySupplier(dayOrders(E).lines, listBranches());
+  assert.equal(g.items[1].mixed, true);
+  approveLines(g.items[1].ids, 'ผู้อนุมัติ 2');
+  [g] = bySupplier(dayOrders(E).lines, listBranches());
+  assert.equal(g.items[1].approver, 'ผู้อนุมัติ 2');
+  assert.equal(g.items[1].mixed, false);
+});
+
+test('buyer and approver names are settings, not code', () => {
+  assert.deepEqual(poSettings(), { buyer: '', approvers: [], suppliers: [] });
+  savePoSettings({ buyer: ' ผู้ซื้อทดสอบ ', approvers: ['ก', ' ข ', '', 'ก'] });
+  assert.deepEqual(dayOrders(D).settings, { buyer: 'ผู้ซื้อทดสอบ', approvers: ['ก', 'ข'], suppliers: [] });
+  // saved suppliers come first in the suggestions; a name already used is not listed twice
+  savePoSettings({ suppliers: ['ซัพใหม่', ' ซัพทดสอบ ', ''] });
+  const s = dayOrders(D).suppliers;
+  assert.deepEqual(s.slice(0, 2), ['ซัพใหม่', 'ซัพทดสอบ']);
+  assert.equal(s.filter((x) => x === 'ซัพทดสอบ').length, 1);
+});

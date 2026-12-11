@@ -50,6 +50,20 @@ export const api = {
   updateDebtNote: (id, note) => request(`/api/debt-notes/${id}`, { method: 'PATCH', body: JSON.stringify(note) }),
   deleteDebtNote: (id) => request(`/api/debt-notes/${id}`, { method: 'DELETE' }),
 
+  // ใบสั่งซื้อ
+  branches: () => request('/api/branches'),
+  addBranch: (b) => request('/api/branches', { method: 'POST', body: JSON.stringify(b) }),
+  /** Many branches at once, one per line ("กข สาขาตัวอย่าง"). */
+  addBranches: (text) => request('/api/branches', { method: 'POST', body: JSON.stringify({ text }) }),
+  updateBranch: (id, patch) => request(`/api/branches/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteBranch: (id) => request(`/api/branches/${id}`, { method: 'DELETE' }),
+  purchase: (date) => request(`/api/purchase${qs({ date })}`),
+  addPurchaseLine: (line) => request('/api/purchase/lines', { method: 'POST', body: JSON.stringify(line) }),
+  updatePurchaseLine: (id, patch) => request(`/api/purchase/lines/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deletePurchaseLine: (id) => request(`/api/purchase/lines/${id}`, { method: 'DELETE' }),
+  approvePurchase: (ids, approver) => request('/api/purchase/approve', { method: 'POST', body: JSON.stringify({ ids, approver }) }),
+  savePoSettings: (s) => request('/api/purchase/settings', { method: 'PUT', body: JSON.stringify(s) }),
+
   imports: () => request('/api/imports'),
   /** Stock report(s) and/or an IMEI list; an IMEI list alone attaches to `importId`. */
   upload: (files, importId) => {

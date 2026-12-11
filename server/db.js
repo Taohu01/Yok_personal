@@ -264,6 +264,44 @@ db.exec(`
     created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
   );
 `);
+// ใบสั่งซื้อ: the shop's branches (kept here, not in the code: the names are the shop's own),
+// and what each branch orders on a day, each line with the supplier it comes from
+db.exec(`
+  CREATE TABLE IF NOT EXISTS branches (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    code        TEXT    NOT NULL DEFAULT '',
+    name        TEXT    NOT NULL UNIQUE,
+    kind        TEXT    NOT NULL DEFAULT 'branch',
+    active      INTEGER NOT NULL DEFAULT 1,
+    sort        INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+
+  CREATE TABLE IF NOT EXISTS po_lines (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_date  TEXT    NOT NULL,
+    branch_id   INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+    product     TEXT    NOT NULL,
+    qty         INTEGER NOT NULL DEFAULT 1,
+    supplier    TEXT    NOT NULL DEFAULT '',
+    note        TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS po_lines_date ON po_lines(order_date);
+
+  -- ใบสั่งซื้อ: the buyer's name and who may approve, kept here so no real name sits in the code
+  CREATE TABLE IF NOT EXISTS po_settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT ''
+  );
+`);
+
+// ใบสั่งซื้อ: colour and approver on each line (added after the first cut of the table)
+const poCols = db.prepare('PRAGMA table_info(po_lines)').all().map((c) => c.name);
+if (!poCols.includes('color')) db.exec("ALTER TABLE po_lines ADD COLUMN color TEXT NOT NULL DEFAULT ''");
+if (!poCols.includes('approver')) db.exec("ALTER TABLE po_lines ADD COLUMN approver TEXT NOT NULL DEFAULT ''");
+
 // ติดตามทวงหนี้: the shop line at the top of the register ("ร้าน · ออฟฟิศ"), shown on the report
 const debtImportCols = db.prepare('PRAGMA table_info(debt_imports)').all().map((c) => c.name);
 if (!debtImportCols.includes('shop')) db.exec("ALTER TABLE debt_imports ADD COLUMN shop TEXT NOT NULL DEFAULT ''");
