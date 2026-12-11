@@ -132,3 +132,11 @@ test('each row knows its day: Thai or western year, two-digit year, or an Excel 
   assert.deepEqual(rows.map((r) => r.day), ['2026-12-11', '2026-12-10', '2026-12-09', '2026-12-11', '']);
   assert.equal(rows[3].amount, '30', 'the date number is not taken for the amount');
 });
+
+test('Excel dates typed with a Thai year; a date before the number stays out of the branch name', () => {
+  const [r] = rowsFromGrid([[244643, 'สาขา ก', 1, 800000000801, 'J&T', 244644, 25]]);
+  assert.equal(r.day, '2026-10-22', 'the ship date after the number, 543 years back');
+  assert.equal(r.name, 'สาขา ก');
+  assert.equal(r.qty, 1);
+  assert.equal(r.amount, '25');
+});

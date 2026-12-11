@@ -37,20 +37,23 @@ export function dayOf(dateText, serial) {
   } else if (serial) {
     const x = new Date(Date.UTC(1899, 11, 30) + serial * 86400000);
     [y, m, d] = [x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate()];
+    if (y > 2400) y -= 543; // the date was typed with a Thai year, so Excel holds it 543 years on
   } else return '';
   const x = new Date(Date.UTC(y, m - 1, d));
   if (x.getUTCMonth() !== m - 1 || x.getUTCDate() !== d) return '';
   return x.toISOString().slice(0, 10);
 }
-// an Excel date cell read as a number: a whole number in the 2009–2064 range
-const isSerial = (c) => /^\d{5}(\.\d+)?$/.test(c) && +c >= 40000 && +c <= 60000;
+// an Excel date cell read as a number: 2009–2064, or the same years typed in พ.ศ. (2552–2607)
+const isSerial = (c) => /^\d{5,6}(\.\d+)?$/.test(c) && ((+c >= 40000 && +c <= 60000) || (+c >= 238000 && +c <= 258000));
+const isDateCell = (c) => DATE.test(c) || isSerial(c);
 
 /** One row of cells -> { name, qty, tracking, carrier, date, day, amount } or null when it has no tracking number. */
 export function readRow(cells) {
   const list = cells.map((c) => String(c ?? '').trim()).filter((c) => c !== '');
   const at = list.findIndex((c) => asTracking(c));
   if (at < 0) return null;
-  const before = list.slice(0, at);
+  // a date before the number (e.g. the day the goods came in) is not part of the branch name
+  const before = list.slice(0, at).filter((c) => !isDateCell(c));
   const after = list.slice(at + 1);
   // the quantity is the whole number right before the tracking number (when the name is separate from it)
   let qty = null;
