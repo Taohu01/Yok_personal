@@ -1,6 +1,25 @@
 // สรุปงานรายวัน: the block "ดึงงานวันนี้มาช่วยเขียน" writes from what the app knows about the day,
 // and putting it into the text again as an update. Plain JS so tests can import it.
-import { duration, num, thaiShort } from './thai.js';
+import { MONTH_FULL, duration, fromISO, num, thaiShort } from './thai.js';
+
+/** Who writes the summary: the second line of its title. */
+export const ROLE = 'เจ้าหน้าที่จัดซื้อ/ติดตามทวงหนี้';
+const fullThai = (iso) => {
+  const d = fromISO(iso);
+  return `${d.getDate()} ${MONTH_FULL[d.getMonth()]} ${d.getFullYear() + 543}`;
+};
+/** The two-line title at the top: the day written about, then who wrote it. */
+export const titleFor = (date) => `วันที่ ${fullThai(date)}\n${ROLE}`;
+const TITLE = new RegExp(`^\\s*วันที่ [^\\n]*\\n${ROLE.replace('/', '\\/')}[ \\t]*(\\n|$)`);
+
+/** The text without its title, and whether it had one. */
+export function splitTitle(text) {
+  const m = TITLE.exec(text);
+  return m ? { body: text.slice(m[0].length).replace(/^\s*\n/, ''), had: true } : { body: text, had: false };
+}
+
+/** The title on top of `body`, a blank line between. */
+export const withTitle = (body, date) => `${titleFor(date)}\n${body.trim() ? `\n${body.replace(/^\s+/, '')}` : ''}`;
 
 const STATE = { delivered: 'ถึงแล้ว', moving: 'กำลังส่ง', problem: 'มีปัญหา', none: 'ยังไม่มีเลขพัสดุ', new: 'รอเช็ก' };
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -84,24 +103,93 @@ function findBlock(lines) {
   return { start, end };
 }
 
+// ---- parts of a block: a heading line and its lines; the sales line is a part on its own
+const SALES = 'ยอดขาย';
+const ORDER = ['งานที่ทำ', SALES, 'ส่งสินค้า', 'สต๊อก', 'ติดตามทวงหนี้', 'งานค้าง / ต้องตามต่อ'];
+
+/** Block text -> [{ key, head, items }] (head is '' for the sales part, whose one line is its item). */
+function parts(text) {
+  const out = [];
+  for (const para of String(text).split(/\n\s*\n/)) {
+    const lines = para.split('\n').filter((l) => l.trim());
+    if (!lines.length) continue;
+    if (lines[0].startsWith(`${SALES}:`)) out.push({ key: SALES, head: '', items: lines });
+    else out.push({ key: lines[0].trim(), head: lines[0], items: lines.slice(1) });
+  }
+  return out;
+}
+
+/**
+ * One part, three ways: `base` = what the app wrote last time, `mine` = the part as it is now
+ * (maybe edited), `theirs` = what the app says now.
+ * - a line the writer added or edited (not in base) stays;
+ * - a line the writer deleted (in base, not in mine) does not come back;
+ * - an untouched line from the app that is no longer true (in base and mine, not in theirs) goes;
+ * - a new line from the app (in theirs, not in base or mine) is added next to its neighbour.
+ */
+function mergeItems(base, mine, theirs) {
+  const b = new Set(base);
+  const t = new Set(theirs);
+  const out = mine.filter((l) => !(b.has(l) && !t.has(l)));
+  theirs.forEach((l, i) => {
+    if (out.includes(l) || b.has(l)) return;
+    // after the closest line above it (in the app's order) that is already there,
+    // else before the closest one below it, else at the end
+    for (let j = i - 1; j >= 0; j--) {
+      const at = out.lastIndexOf(theirs[j]);
+      if (at >= 0) return void out.splice(at + 1, 0, l);
+    }
+    for (let j = i + 1; j < theirs.length; j++) {
+      const at = out.indexOf(theirs[j]);
+      if (at >= 0) return void out.splice(at, 0, l);
+    }
+    out.push(l);
+  });
+  return out;
+}
+
+/** The merged block text, parts in the app's order; parts the writer made themselves keep their place at the end. */
+function mergeBlock(baseText, mineText, theirsText) {
+  const base = new Map(parts(baseText).map((p) => [p.key, p]));
+  const mine = parts(mineText);
+  const theirs = new Map(parts(theirsText).map((p) => [p.key, p]));
+  const keys = [...new Set([...mine.map((p) => p.key), ...theirs.keys()])];
+  const rank = (k) => (ORDER.includes(k) ? ORDER.indexOf(k) : ORDER.length);
+  keys.sort((a, b) => rank(a) - rank(b));
+  const mineBy = new Map(mine.map((p) => [p.key, p]));
+  const out = [];
+  for (const k of keys) {
+    const m = mineBy.get(k);
+    const t = theirs.get(k);
+    const items = mergeItems(base.get(k)?.items || [], m?.items || [], t?.items || []);
+    if (!items.length) continue;
+    const head = m?.head ?? t?.head ?? '';
+    out.push([head, ...items].filter((l, i) => i > 0 || l).join('\n'));
+  }
+  return out.join('\n\n');
+}
+
 /**
  * Puts the day's block into `text`. The first time it is added at the end under a header with
- * the time; pressing again replaces that block and the time. When the block already says the
- * same thing, nothing changes. Returns { text, status: 'added' | 'updated' | 'same' | 'empty' }.
+ * the time. Pressing again only adds and refreshes what the app wrote: what the writer typed or
+ * edited in the block stays, and what they deleted stays deleted. `base` is the block the app
+ * wrote last time (null when unknown: then nothing already there is taken out).
+ * Returns { text, block, status: 'added' | 'updated' | 'same' | 'empty' }; keep `block` as the next base.
  */
-export function mergeDraft(text, draft, time) {
-  if (!draft.trim()) return { text, status: 'empty' };
+export function mergeDraft(text, draft, time, base = null) {
+  if (!draft.trim()) return { text, block: draft, status: 'empty' };
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   const at = findBlock(lines);
   if (!at) {
     const body = text.replace(/\s+$/, '');
-    return { text: `${body ? `${body}\n\n` : ''}${header(time)}\n${draft}`, status: 'added' };
+    return { text: `${body ? `${body}\n\n` : ''}${header(time)}\n${draft}`, block: draft, status: 'added' };
   }
   const hadHeader = HEADER.test(lines[at.start].trim());
   const old = lines.slice(hadHeader ? at.start + 1 : at.start, at.end + 1).join('\n').trim();
-  if (old === draft.trim()) return { text, status: 'same' };
-  const next = [...lines.slice(0, at.start), header(time), ...draft.split('\n'), ...lines.slice(at.end + 1)];
-  return { text: next.join('\n'), status: 'updated' };
+  const merged = mergeBlock(base ?? '', old, draft);
+  if (merged === old) return { text, block: draft, status: 'same' };
+  const next = [...lines.slice(0, at.start), header(time), ...merged.split('\n'), ...lines.slice(at.end + 1)];
+  return { text: next.join('\n'), block: draft, status: 'updated' };
 }
 
 /** What goes to ChatGPT: the ask, then the summary. */

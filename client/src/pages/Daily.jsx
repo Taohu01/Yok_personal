@@ -4,7 +4,7 @@ import { Check, ChevronLeft, ChevronRight, ClipboardCopy, LoaderCircle, Notebook
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { fromISO, thaiDayHeading, thaiShort, thaiStamp, todayISO } from '../lib/thai.js';
-import { draftFromDay, formalPrompt, hasBlock, mergeDraft } from '../lib/dailyDraft.js';
+import { draftFromDay, formalPrompt, hasBlock, mergeDraft, splitTitle, withTitle } from '../lib/dailyDraft.js';
 import { PageHeader, SearchBox } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
 
@@ -117,11 +117,16 @@ export default function DailyPage() {
       setSummary(fresh);
       const now = new Date();
       const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      const r = mergeDraft(latest.current.text, draftFromDay(fresh), time);
+      // the title (date + role) is kept on top; the block is found and updated in what is below it
+      // what the app wrote last time for this day: lets an update tell the writer's own lines from the app's
+      const baseKey = `yok.daily.pulled.${date}`;
+      const r = mergeDraft(splitTitle(latest.current.text).body, draftFromDay(fresh), time, localStorage.getItem(baseKey));
       if (r.status === 'empty') return toast('วันนี้ยังไม่มีงานในระบบให้ดึงมา', 'info');
-      if (r.status === 'same') return toast('งานในระบบยังเหมือนเดิม ไม่มีอะไรต้องอัปเดต', 'info');
-      setText(r.text);
-      toast(r.status === 'updated' ? `อัปเดตงานจากระบบแล้ว (${time})` : 'ดึงงานวันนี้มาแล้ว แก้ต่อได้เลย', 'ok');
+      localStorage.setItem(baseKey, r.block);
+      const next = withTitle(r.text, date);
+      if (next === latest.current.text) return toast('งานในระบบยังเหมือนเดิม ไม่มีอะไรต้องอัปเดต', 'info');
+      setText(next);
+      toast(r.status === 'updated' ? `อัปเดตงานจากระบบแล้ว (${time})` : r.status === 'same' ? 'ใส่หัวเรื่องให้แล้ว งานในระบบยังเหมือนเดิม' : 'ดึงงานวันนี้มาแล้ว แก้ต่อได้เลย', 'ok');
       requestAnimationFrame(() => box.current?.focus());
     } catch (e) {
       toast(e.message, 'error');
@@ -142,7 +147,8 @@ export default function DailyPage() {
   }
 
   async function copy() {
-    const body = `สรุปงาน ${thaiDayHeading(date).replace('วันนี้ · ', '').replace('เมื่อวาน · ', '')}\n\n${text.trim()}`;
+    // a summary that already has its title goes as it is; otherwise it gets a short heading
+    const body = splitTitle(text).had ? text.trim() : `สรุปงาน ${thaiDayHeading(date).replace('วันนี้ · ', '').replace('เมื่อวาน · ', '')}\n\n${text.trim()}`;
     try {
       await navigator.clipboard.writeText(body);
       toast('คัดลอกแล้ว วางใน LINE ได้เลย', 'ok');
