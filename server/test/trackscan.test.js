@@ -30,7 +30,7 @@ hide                             1                800000000106                  
 test('reads rows off OCR text: name, qty, number, carrier, date, amount', () => {
   const rows = rowsFromText(OCR);
   assert.equal(rows.length, 6, 'header skipped, repeated number counted once');
-  assert.deepEqual(rows[0], { name: 'ทุ่งทอง', qty: 1, tracking: '800000000101', carrier: 'J&T', date: '03/12/2569', amount: '25' });
+  assert.deepEqual(rows[0], { name: 'ทุ่งทอง', qty: 1, tracking: '800000000101', carrier: 'J&T', date: '03/12/2569', day: '2026-12-03', amount: '25' });
   assert.equal(rows[2].name, 'ภูผา ตลาดเก่า');
   assert.equal(rows[3].tracking, '800000000104', 'letter O read for zero is fixed');
   // single spaces between columns still work
@@ -118,4 +118,17 @@ test('scan suggests the branch, saves one send-out per branch, and remembers nam
   const r2 = apply(next.rows);
   assert.deepEqual(r2.done.map((d) => d.kind).sort(), ['added', 'new']);
   assert.ok(view().shipments.find((s) => s.customer_no === 'C01').parcels.some((x) => x.tracking === '800000000402'));
+});
+
+test('each row knows its day: Thai or western year, two-digit year, or an Excel date number', () => {
+  const rows = rowsFromGrid([
+    ['สาขา', 'จำนวน', 'เลขพัสดุ', 'ขนส่ง', 'วันที่ส่ง', 'ค่าส่ง'],
+    ['ก', 1, '800000000701', 'J&T', '11/12/2569', 25],
+    ['ข', 1, '800000000702', 'J&T', '10-12-69', 25],
+    ['ค', 1, '800000000703', 'J&T', '09/12/2026', 25],
+    ['ง', 1, '800000000704', 'J&T', 46367.6, 30],
+    ['จ', 1, '800000000705', 'J&T', '', 30],
+  ]);
+  assert.deepEqual(rows.map((r) => r.day), ['2026-12-11', '2026-12-10', '2026-12-09', '2026-12-11', '']);
+  assert.equal(rows[3].amount, '30', 'the date number is not taken for the amount');
 });

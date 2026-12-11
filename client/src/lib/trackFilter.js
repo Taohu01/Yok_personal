@@ -23,3 +23,14 @@ export const withParcels = (shipments) =>
   shipments
     .filter((s) => s.parcels.length)
     .sort((a, b) => a.created_at.slice(0, 10).localeCompare(b.created_at.slice(0, 10)) || (a.customer_name || '').localeCompare(b.customer_name || '', 'th') || a.id - b.id);
+
+/**
+ * The sheet often holds several days. The day to start on: today when the sheet has it,
+ * else its latest day; 'all' when every row is the same day (or none has a date).
+ */
+export function firstDay(rows, today) {
+  const days = [...new Set(rows.map((r) => r.day || ''))];
+  if (days.length < 2) return 'all';
+  if (days.includes(today)) return today;
+  return days.filter(Boolean).sort().at(-1) || 'all';
+}

@@ -21,7 +21,31 @@ function carrierOf(cell) {
   return s;
 }
 
-/** One row of cells -> { name, qty, tracking, carrier, date, amount } or null when it has no tracking number. */
+/**
+ * The day a row was sent, as YYYY-MM-DD ('' when unknown): "03/12/2569", "3-12-69", "03/12/2026",
+ * or an Excel date stored as a serial number.
+ */
+export function dayOf(dateText, serial) {
+  let y;
+  let m;
+  let d;
+  const t = DATE.exec(dateText || '');
+  if (t) {
+    [d, m, y] = [+t[1], +t[2], +t[3]];
+    if (y < 100) y += y >= 50 ? 2500 : 2000; // "69" is พ.ศ. 2569
+    if (y > 2400) y -= 543;
+  } else if (serial) {
+    const x = new Date(Date.UTC(1899, 11, 30) + serial * 86400000);
+    [y, m, d] = [x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate()];
+  } else return '';
+  const x = new Date(Date.UTC(y, m - 1, d));
+  if (x.getUTCMonth() !== m - 1 || x.getUTCDate() !== d) return '';
+  return x.toISOString().slice(0, 10);
+}
+// an Excel date cell read as a number: a whole number in the 2009–2064 range
+const isSerial = (c) => /^\d{5}(\.\d+)?$/.test(c) && +c >= 40000 && +c <= 60000;
+
+/** One row of cells -> { name, qty, tracking, carrier, date, day, amount } or null when it has no tracking number. */
 export function readRow(cells) {
   const list = cells.map((c) => String(c ?? '').trim()).filter((c) => c !== '');
   const at = list.findIndex((c) => asTracking(c));
@@ -37,13 +61,15 @@ export function readRow(cells) {
     .replace(/\s+/g, ' ');
   const dateCell = after.find((c) => DATE.test(c)) || '';
   const carrierCell = after.find((c) => /[A-Za-z&]/.test(c) && !DATE.test(c)) || '';
-  const nums = after.filter((c) => /^\d+(?:[.,]\d+)?$/.test(c.replace(/,/g, '')));
+  const serial = dateCell ? '' : after.find(isSerial) || '';
+  const nums = after.filter((c) => c !== serial && /^\d+(?:[.,]\d+)?$/.test(c.replace(/,/g, '')));
   return {
     name,
     qty,
     tracking: asTracking(list[at]),
     carrier: carrierOf(carrierCell),
     date: dateCell.match(DATE)?.[0] || '',
+    day: dayOf(dateCell, serial ? Math.floor(+serial) : 0),
     amount: nums.length ? nums.at(-1) : '',
   };
 }

@@ -1,11 +1,12 @@
 // Tracking numbers from the courier sheet: a picture (OCR on the server), an Excel / CSV file,
 // or cells copied from Excel and pasted. Read, check, drop unwanted rows, save.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CircleAlert, ClipboardPaste, ImageUp, LoaderCircle, ScanText, Check, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { useOpened } from './motion.jsx';
-import { num, thaiShort } from '../lib/thai.js';
+import { num, thaiShort, todayISO } from '../lib/thai.js';
+import { firstDay } from '../lib/trackFilter.js';
 
 export const SCAN_ACCEPT = 'image/png,image/jpeg,image/webp,image/bmp,.xlsx,.xls,.csv';
 export const isScanFile = (f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp|bmp|xlsx|xlsm|xls|csv|txt)$/i.test(f.name);
@@ -41,6 +42,7 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
   const [phase, setPhase] = useState(firstFiles?.length ? 'reading' : 'pick');
   const [result, setResult] = useState(null); // { pending, shipments }
   const [rows, setRows] = useState([]);
+  const [day, setDay] = useState('all'); // which day of the sheet to save: 'all', '' (no date) or YYYY-MM-DD
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [ocr, setOcr] = useState(false); // a picture is being read (slower than a spreadsheet)
@@ -65,6 +67,7 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
         const r = await api.scanTracking(list);
         setResult({ pending: r.pending, shipments: r.shipments });
         setRows(r.rows.map((x, i) => ({ ...x, picked: false, uid: `${Date.now()}-${i}` })));
+        setDay(firstDay(r.rows, todayISO()));
         if (r.errors?.length) toast(`อ่านไม่ได้: ${r.errors.map((e) => e.filename).join(', ')}`, 'error');
         setPhase('review');
       } catch (e) {
@@ -118,16 +121,24 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
     return () => window.removeEventListener('paste', onPaste);
   }, [phase, saving, read]);
 
-  const setRow = (i, patch) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const setRow = (uid, patch) => setRows((list) => list.map((r) => (r.uid === uid ? { ...r, ...patch } : r)));
   const dropRow = (uid) => setRows((list) => list.filter((r) => r.uid !== uid));
-  const toSave = rows.filter((r) => r.target && r.status !== 'exists');
-  const count = (s) => rows.filter((r) => r.status === s).length;
+  // the days in the sheet, newest first, with how many numbers each has
+  const days = useMemo(() => {
+    const n = new Map();
+    for (const r of rows) n.set(r.day || '', (n.get(r.day || '') || 0) + 1);
+    return [...n].sort(([a], [b]) => (!a ? 1 : !b ? -1 : b.localeCompare(a)));
+  }, [rows]);
+  const shown = day === 'all' ? rows : rows.filter((r) => (r.day || '') === day);
+  const toSave = shown.filter((r) => r.target && r.status !== 'exists');
+  const count = (s) => shown.filter((r) => r.status === s).length;
+  const today = todayISO();
 
   async function save() {
     setSaving(true);
     setError('');
     try {
-      const r = await api.applyScan(rows.filter((x) => x.status !== 'exists').map(({ tracking, name, target }) => ({ tracking, name, target })));
+      const r = await api.applyScan(shown.filter((x) => x.status !== 'exists').map(({ tracking, name, target }) => ({ tracking, name, target })));
       onSaved(r.view);
       const made = r.done.filter((d) => d.kind === 'new').length;
       const added = r.done.filter((d) => d.kind === 'added').length;
@@ -209,13 +220,28 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
       {phase === 'review' && result && (
         <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-sm">
-            <span className="font-semibold">อ่านได้ {num(rows.length)} เลข</span>
+            <span className="font-semibold">
+              อ่านได้ {num(rows.length)} เลข{day !== 'all' && <> · แสดง {num(shown.length)} เลขของ{day ? ` ${day === today ? 'วันนี้' : thaiShort(day)}` : 'แถวที่ไม่มีวันที่'}</>}
+            </span>
             {count('sure') > 0 && <span className="text-ok">ตรงสาขา {count('sure')}</span>}
             {count('guess') > 0 && <span className="text-warn">เดา {count('guess')}</span>}
             {count('unknown') > 0 && <span className="text-danger">ต้องเลือกสาขาเอง {count('unknown')}</span>}
             {count('exists') > 0 && <span className="text-mute">มีอยู่แล้ว {count('exists')}</span>}
             <span className="text-mute">{ocr ? 'ตรวจเลขพัสดุกับรูปอีกครั้งก่อนบันทึก · ' : ''}แถวที่ไม่ต้องการกดถังขยะลบออกได้</span>
           </div>
+          {days.length > 1 && (
+            <div role="group" aria-label="เลือกวันที่ส่งในไฟล์" className="flex flex-wrap items-center gap-1.5 px-5 pb-3">
+              <span className="mr-1 text-sm font-semibold text-mute">ในไฟล์มีหลายวัน บันทึกเฉพาะ</span>
+              {days.map(([d, n]) => (
+                <button key={d || 'none'} type="button" className="chip" aria-pressed={day === d} onClick={() => setDay(d)}>
+                  {d === today ? `วันนี้ ${thaiShort(d)}` : d ? thaiShort(d) : 'ไม่มีวันที่'} <span className="num opacity-75">· {n}</span>
+                </button>
+              ))}
+              <button type="button" className="chip" aria-pressed={day === 'all'} onClick={() => setDay('all')}>
+                ทุกวัน <span className="num opacity-75">· {rows.length}</span>
+              </button>
+            </div>
+          )}
           {!result.pending.length && !result.shipments.length && (
             <p role="status" className="mx-5 mb-3 flex items-start gap-2 rounded-[10px] bg-gold-soft px-4 py-2.5 text-sm text-ink">
               <CircleAlert size={18} className="mt-0.5 shrink-0 text-warn" />
@@ -240,7 +266,7 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => {
+                {shown.map((r, i) => {
                   const chip = r.status === 'exists' ? CHIP.exists : !r.target ? (r.picked ? CHIP.skip : CHIP.unknown) : r.picked ? CHIP.picked : CHIP[r.status] || CHIP.sure;
                   return (
                     <tr key={r.uid} className={['border-t border-seam-soft', r.status === 'exists' ? 'text-mute' : ''].join(' ')}>
@@ -252,7 +278,7 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
                       <td className="px-3 py-1.5">
                         <input
                           value={r.tracking}
-                          onChange={(e) => setRow(i, { tracking: e.target.value.toUpperCase().replace(/\s/g, '') })}
+                          onChange={(e) => setRow(r.uid, { tracking: e.target.value.toUpperCase().replace(/\s/g, '') })}
                           disabled={r.status === 'exists'}
                           aria-label={`เลขพัสดุแถว ${i + 1}`}
                           className="field num w-40 py-1 text-[14px]"
@@ -263,7 +289,7 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
                         <select
                           value={r.target}
                           disabled={r.status === 'exists'}
-                          onChange={(e) => setRow(i, { target: e.target.value, picked: true })}
+                          onChange={(e) => setRow(r.uid, { target: e.target.value, picked: true })}
                           aria-label={`สาขาของเลข ${r.tracking}`}
                           className="field max-w-[280px] py-1 text-[14px]"
                         >
@@ -320,7 +346,7 @@ export default function TrackScan({ files: firstFiles, onClose, onSaved }) {
             </p>
           )}
           <footer className="flex flex-wrap items-center gap-2 px-5 py-4">
-            {!rows.length && <span className="text-mute">ลบออกหมดแล้ว ไม่มีอะไรให้บันทึก</span>}
+            {!shown.length && <span className="text-mute">{rows.length ? 'วันที่เลือกไม่มีเลขเหลือให้บันทึก' : 'ลบออกหมดแล้ว ไม่มีอะไรให้บันทึก'}</span>}
             <button type="button" className="btn btn-primary" disabled={saving || !toSave.length} onClick={save}>
               {saving ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />}
               บันทึก {num(toSave.length)} เลข
