@@ -1,6 +1,7 @@
-// Reads text out of a picture (Thai + English) with tesseract.js, on this machine.
+// Reads text out of a picture with tesseract.js, on this machine.
 // The language files are downloaded once (needs internet the first time) into data/tessdata.
-// The worker starts on first use and is closed after a few idle minutes to give the memory back.
+// Each setup (languages + layout mode) has its own worker, started on first use and closed after a
+// few idle minutes to give the memory back.
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,54 +11,58 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = process.env.YOK_TESSDATA || join(root, 'data', 'tessdata');
 const IDLE_MS = 5 * 60_000;
 
-let workerP = null;
-let active = 0;
-let idleTimer = null;
+const workers = new Map(); // key -> { p: Promise<worker>, active, timer }
 
-function getWorker() {
-  if (!workerP) {
+function getWorker(langs, psm) {
+  const key = `${langs.join('+')}:${psm}`;
+  let w = workers.get(key);
+  if (!w) {
     mkdirSync(cacheDir, { recursive: true });
-    workerP = Tesseract.createWorker(['tha', 'eng'], 1, { cachePath: cacheDir }).then(async (w) => {
-      // 6 = one block of text: keeps each table row on one line; wide gaps between columns stay wide
-      await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
-      return w;
+    const p = Tesseract.createWorker(langs, 1, { cachePath: cacheDir }).then(async (worker) => {
+      // keep each table row on one line; wide gaps between columns stay wide
+      await worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' });
+      return worker;
     });
-    workerP.catch(() => {
-      workerP = null;
-    });
+    w = { p, active: 0, timer: null };
+    p.catch(() => workers.delete(key));
+    workers.set(key, w);
   }
-  return workerP;
+  return [key, w];
 }
 
-function closeLater() {
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => {
-    if (active || !workerP) return;
-    const p = workerP;
-    workerP = null;
-    p.then((w) => w.terminate()).catch(() => {});
+function closeLater(key, w) {
+  clearTimeout(w.timer);
+  w.timer = setTimeout(() => {
+    if (w.active || workers.get(key) !== w) return;
+    workers.delete(key);
+    w.p.then((x) => x.terminate()).catch(() => {});
   }, IDLE_MS);
-  idleTimer.unref();
+  w.timer.unref();
 }
 
-/** Text of an image (PNG / JPG / WebP / BMP buffer), one table row per line. */
-export async function ocrImage(buf) {
-  active++;
-  clearTimeout(idleTimer);
+/**
+ * Text of an image (PNG / JPG / WebP / BMP buffer), one table row per line.
+ * Default: Thai + English, one block of text (mode 6). A price list in English reads far better
+ * with English only and column-aware mode 4: { langs: ['eng'], psm: '4' }.
+ */
+export async function ocrImage(buf, { langs = ['tha', 'eng'], psm = '6' } = {}) {
+  const [key, w] = getWorker(langs, psm);
+  w.active++;
+  clearTimeout(w.timer);
   try {
     let worker;
     try {
-      worker = await getWorker();
+      worker = await w.p;
     } catch {
-      const e = new Error('เปิดตัวอ่านรูปไม่ได้ ครั้งแรกต้องต่ออินเทอร์เน็ตเพื่อโหลดข้อมูลภาษาไทย (ครั้งเดียว)');
+      const e = new Error('เปิดตัวอ่านรูปไม่ได้ ครั้งแรกต้องต่ออินเทอร์เน็ตเพื่อโหลดข้อมูลภาษา (ครั้งเดียว)');
       e.status = 503;
       throw e;
     }
     const { data } = await worker.recognize(buf);
     return data.text || '';
   } finally {
-    active--;
-    closeLater();
+    w.active--;
+    closeLater(key, w);
   }
 }
 

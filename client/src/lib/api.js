@@ -61,6 +61,16 @@ export const api = {
   addPurchaseLine: (line) => request('/api/purchase/lines', { method: 'POST', body: JSON.stringify(line) }),
   updatePurchaseLine: (id, patch) => request(`/api/purchase/lines/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deletePurchaseLine: (id) => request(`/api/purchase/lines/${id}`, { method: 'DELETE' }),
+  supplierStock: () => request('/api/supplier-stock'),
+  /** Stock lists, several files at once; each file's supplier is worked out unless `supplier` is given. */
+  importSupplierStock: (files, supplier) => {
+    const fd = new FormData();
+    for (const f of [].concat(files)) fd.append('files', f);
+    if (supplier) fd.append('supplier', supplier);
+    return request('/api/supplier-stock/import', { method: 'POST', body: fd });
+  },
+  saveStockSettings: (s) => request('/api/supplier-stock/settings', { method: 'PUT', body: JSON.stringify(s) }),
+  deleteSupplierStock: (supplier) => request(`/api/supplier-stock${qs({ supplier })}`, { method: 'DELETE' }),
   approvePurchase: (ids, approver) => request('/api/purchase/approve', { method: 'POST', body: JSON.stringify({ ids, approver }) }),
   savePoSettings: (s) => request('/api/purchase/settings', { method: 'PUT', body: JSON.stringify(s) }),
 

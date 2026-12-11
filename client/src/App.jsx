@@ -14,6 +14,7 @@ import TrackReportPage from './pages/TrackReport.jsx';
 import HomePage from './pages/Home.jsx';
 import PurchasePage from './pages/Purchase.jsx';
 import PurchaseReportPage from './pages/PurchaseReport.jsx';
+import StockReportPage from './pages/StockReport.jsx';
 import { SubtleNumber, useOpened } from './components/motion.jsx';
 import DeskCat from './components/cat/DeskCat.jsx';
 import { CalculatorButton } from './components/Calculator.jsx';
@@ -262,6 +263,6 @@ function Shell() {
 export default function App() {
   // the reports are bare sheets: no menu, so they save as a picture / PDF on their own
   const { pathname } = useLocation();
-  const bare = { '/debts/report': DebtReportPage, '/tracking/report': TrackReportPage, '/purchase/report': PurchaseReportPage }[pathname];
+  const bare = { '/debts/report': DebtReportPage, '/tracking/report': TrackReportPage, '/purchase/report': PurchaseReportPage, '/purchase/stock-report': StockReportPage }[pathname];
   return <StoreProvider>{bare ? createElement(bare) : <Shell />}</StoreProvider>;
 }

@@ -1,12 +1,14 @@
 // ใบสั่งซื้อ: each branch's order sheet for a day, then the office's view of it all added up by supplier.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Building2, Check, ChevronLeft, ChevronRight, ClipboardCopy, FileDown, FileImage, LoaderCircle, Plus, Settings2, Store, Trash2, Truck, X } from 'lucide-react';
+import { Building2, Check, ChevronLeft, ChevronRight, ClipboardCopy, FileDown, FileImage, LoaderCircle, PackageSearch, Plus, Settings2, Store, Trash2, Truck, X } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { fromISO, num, thaiShort, todayISO } from '../lib/thai.js';
 import { PageHeader, Segmented } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
 import { NO_SUPPLIER, OFFICE, bySupplier, supplierText } from '../lib/purchase.js';
+import { pickList } from '../lib/stockSearch.js';
+import { ProductPicker, StockPanel } from '../components/SupplierStock.jsx';
 
 const shift = (iso, n) => {
   const d = fromISO(iso);
@@ -66,13 +68,19 @@ function LineRow({ line, index, onSave, onDelete }) {
 }
 
 /** The empty row at the foot of the sheet: type, Enter, next. Picking a known product fills its supplier. */
-function AddLine({ products, onAdd }) {
+function AddLine({ products, items, onAdd }) {
   const blank = { product: '', color: '', qty: '1', supplier: '', note: '' };
   const [v, setV] = useState(blank);
   const [busy, setBusy] = useState(false);
   const first = useRef();
+  const qtyRef = useRef();
+  // an item picked from the list fills product, colour and supplier, then on to the quantity
+  const pick = (it) => {
+    setV((x) => ({ ...x, product: it.product, color: it.color || x.color, supplier: it.supplier || x.supplier }));
+    setTimeout(() => qtyRef.current?.select(), 0);
+  };
   const set = (k) => (e) => {
-    const value = e.target.value;
+    const value = typeof e === 'string' ? e : e.target.value;
     setV((x) => {
       const next = { ...x, [k]: value };
       if (k === 'product' && !x.supplier) {
@@ -99,9 +107,9 @@ function AddLine({ products, onAdd }) {
   };
   return (
     <form onSubmit={submit} className="grid grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_5.5rem_minmax(0,1.3fr)_minmax(0,1.2fr)_auto] items-center gap-2 border-t border-seam bg-wash/60 px-4 py-3">
-      <input ref={first} value={v.product} onChange={set('product')} list="po-products" placeholder="สินค้า เช่น iPhone 16 128GB" aria-label="สินค้าที่จะเพิ่ม" className="field py-1.5" />
+      <ProductPicker inputRef={first} value={v.product} onChange={set('product')} onPick={pick} items={items} placeholder="พิมพ์รุ่น เช่น a57 256" aria-label="สินค้าที่จะเพิ่ม" />
       <input value={v.color} onChange={set('color')} list="po-colors" placeholder="สี" aria-label="สี" className="field py-1.5" />
-      <input value={v.qty} onChange={set('qty')} inputMode="numeric" aria-label="จำนวน" className="field num py-1.5 text-right" />
+      <input ref={qtyRef} value={v.qty} onChange={set('qty')} inputMode="numeric" aria-label="จำนวน" className="field num py-1.5 text-right" />
       <input value={v.supplier} onChange={set('supplier')} list="po-suppliers" placeholder="ซัพ" aria-label="ซัพพลายเออร์" className="field py-1.5" />
       <input value={v.note} onChange={set('note')} placeholder="หมายเหตุ" aria-label="หมายเหตุ" className="field py-1.5" />
       <button type="submit" className="btn btn-primary min-h-9 py-1" disabled={!v.product.trim() || busy}>
@@ -254,6 +262,12 @@ export default function PurchasePage() {
   const [manage, setManage] = useState(false);
   const [busy, setBusy] = useState('');
   const [setup, setSetup] = useState(false);
+  const [stock, setStock] = useState({ suppliers: [], items: [] });
+  const [stockOpen, setStockOpen] = useState(false);
+  const loadStock = () => api.supplierStock().then(setStock, (e) => toast(e.message, 'error'));
+  useEffect(() => {
+    loadStock();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = async (d = date) => {
     try {
@@ -283,6 +297,7 @@ export default function PurchasePage() {
   const groups = useMemo(() => (data ? bySupplier(data.lines, branches) : []), [data, branches]);
   const total = (data?.lines || []).reduce((n, l) => n + l.qty, 0);
   const settings = data?.settings || { buyer: '', approvers: [], suppliers: [] };
+  const pickItems = useMemo(() => pickList(stock.items, data?.products || []), [stock, data]);
 
   const act = async (fn, ok) => {
     try {
@@ -350,12 +365,19 @@ export default function PurchasePage() {
             วันนี้สั่งรวม {num(total)} ชิ้น · {num(new Set(data.lines.map((l) => l.branch_id)).size)} สาขา · {num(groups.length)} ซัพ
           </span>
         )}
-        {view === 'branch' && (
-          <button type="button" className="btn btn-ghost ml-auto min-h-9 py-1 text-[14px]" aria-expanded={setup} onClick={() => setSetup((x) => !x)}>
-            <Settings2 size={16} /> รายชื่อซัพ · ผู้อนุมัติ
+        <div className="ml-auto flex flex-wrap gap-1.5">
+          <button type="button" className="btn btn-outline min-h-9 py-1 text-[14px]" aria-expanded={stockOpen} onClick={() => setStockOpen((x) => !x)}>
+            <PackageSearch size={16} /> สต๊อกซัพ
+            {stock.suppliers.length > 0 && <span className="num rounded-full bg-sage-soft px-1.5 text-[12px] text-cover-deep">{stock.suppliers.length}</span>}
           </button>
-        )}
+          {view === 'branch' && (
+            <button type="button" className="btn btn-ghost min-h-9 py-1 text-[14px]" aria-expanded={setup} onClick={() => setSetup((x) => !x)}>
+              <Settings2 size={16} /> รายชื่อซัพ · ผู้อนุมัติ
+            </button>
+          )}
+        </div>
       </div>
+      {stockOpen && <StockPanel stock={stock} onChange={loadStock} onClose={() => setStockOpen(false)} />}
 
       <datalist id="po-products">
         {(data?.products || []).map((p) => (
@@ -465,7 +487,7 @@ export default function PurchasePage() {
                 </tbody>
               </table>
               {!lines.length && <p className="px-5 py-4 text-mute">พิมพ์สินค้าที่ {branch.name} สั่งในแถวล่าง แล้วกด Enter</p>}
-              <AddLine key={branch.id} products={data.products} onAdd={(v) => act(() => api.addPurchaseLine({ date, branch_id: branch.id, ...v }))} />
+              <AddLine key={branch.id} products={data.products} items={pickItems} onAdd={(v) => act(() => api.addPurchaseLine({ date, branch_id: branch.id, ...v }))} />
             </section>
           ) : (
             <p className="leaf px-5 py-6 text-mute">เพิ่มรายชื่อสาขาทางซ้ายก่อน แล้วค่อยจดใบสั่งของแต่ละสาขา</p>

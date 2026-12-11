@@ -16,6 +16,7 @@ import { trackingRoutes } from './tracking.js';
 import { scanRoutes } from './trackScan.js';
 import { debtRoutes } from './debts.js';
 import { purchaseRoutes } from './purchase.js';
+import { supplierStockRoutes } from './supplierStock.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -211,6 +212,7 @@ trackingRoutes(app, upload);
 scanRoutes(app, upload);
 debtRoutes(app, upload);
 purchaseRoutes(app);
+supplierStockRoutes(app, upload);
 
 // ---------------------------------------------------------------- client
 const dist = join(root, 'dist');

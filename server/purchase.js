@@ -152,7 +152,7 @@ export function dayOrders(date) {
     colors: db.prepare("SELECT color, COUNT(*) AS n FROM po_lines WHERE color <> '' GROUP BY color ORDER BY n DESC, color LIMIT 100").all().map((r) => r.color),
     lines: db.prepare('SELECT * FROM po_lines WHERE order_date = ? ORDER BY id').all(date),
     // the saved list first, then any other name typed on a line before
-    suppliers: [...new Set([...settings.suppliers, ...used])],
+    suppliers: [...new Set([...settings.suppliers, ...used, ...db.prepare('SELECT DISTINCT supplier FROM supplier_stock ORDER BY supplier').all().map((r) => r.supplier)])],
     products: db.prepare('SELECT product, supplier, COUNT(*) AS n FROM po_lines GROUP BY product ORDER BY n DESC, product LIMIT 400').all().map((r) => ({ product: r.product, supplier: r.supplier })),
     days: db.prepare('SELECT order_date AS date, COUNT(*) AS lines, COUNT(DISTINCT branch_id) AS branches FROM po_lines GROUP BY order_date ORDER BY order_date DESC LIMIT 60').all(),
   };

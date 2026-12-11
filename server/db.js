@@ -290,12 +290,31 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS po_lines_date ON po_lines(order_date);
 
+  -- สต๊อกซัพ: each supplier's latest stock list, offered while typing an order (a new list replaces the old)
+  CREATE TABLE IF NOT EXISTS supplier_stock (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    supplier    TEXT    NOT NULL,
+    code        TEXT    NOT NULL DEFAULT '',
+    product     TEXT    NOT NULL,
+    color       TEXT    NOT NULL DEFAULT '',
+    qty         INTEGER,
+    price       REAL,
+    retail      REAL,
+    source      TEXT    NOT NULL DEFAULT '',
+    imported_at TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS supplier_stock_supplier ON supplier_stock(supplier);
+
   -- ใบสั่งซื้อ: the buyer's name and who may approve, kept here so no real name sits in the code
   CREATE TABLE IF NOT EXISTS po_settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL DEFAULT ''
   );
 `);
+
+// สต๊อกซัพ: the brand of each item, so a new file for one brand replaces only that brand
+const stockCols = db.prepare('PRAGMA table_info(supplier_stock)').all().map((c) => c.name);
+if (!stockCols.includes('brand')) db.exec("ALTER TABLE supplier_stock ADD COLUMN brand TEXT NOT NULL DEFAULT ''");
 
 // ใบสั่งซื้อ: colour and approver on each line (added after the first cut of the table)
 const poCols = db.prepare('PRAGMA table_info(po_lines)').all().map((c) => c.name);
