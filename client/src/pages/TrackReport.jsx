@@ -37,7 +37,10 @@ export default function TrackReportPage() {
     <div data-report-ready={error || (data ? 'ok' : undefined)} className="bg-paper font-sans text-ink" style={{ width: TRACK_REPORT_WIDTH }}>
       <style>{'html, body { background: #fffdf6; -webkit-print-color-adjust: exact; print-color-adjust: exact }'}</style>
       <header className="bg-cover px-8 py-5 text-cover-ink">
-        <h1 className="font-stamp text-[26px] leading-tight font-bold">เลขพัสดุ</h1>
+        <h1 className="flex items-center gap-3 font-stamp text-[26px] leading-tight font-bold">
+          เลขพัสดุ
+          <span className="rounded-full bg-cover-ink px-3 py-0.5 font-sans text-[15px] font-bold text-cover-deep">ขนส่ง J&amp;T Express</span>
+        </h1>
         <div className="mt-1 flex items-baseline justify-between gap-4 text-[15px] text-cover-mute">
           <span>{scope}</span>
           <span className="num">
@@ -56,7 +59,7 @@ export default function TrackReportPage() {
             <tr className="border-b-2 border-cover/30 bg-wash text-left text-[13px] text-mute">
               <th className="w-12 py-2 pl-8 pr-2 text-right font-semibold">#</th>
               <th className="px-3 py-2 font-semibold">สาขา</th>
-              <th className="px-3 py-2 font-semibold">เลขพัสดุ</th>
+              <th className="px-3 py-2 font-semibold">เลขพัสดุ J&amp;T</th>
               {!oneDay && <th className="py-2 pr-8 pl-3 text-right font-semibold">ส่งวันที่</th>}
             </tr>
           </thead>
