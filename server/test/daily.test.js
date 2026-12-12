@@ -77,3 +77,24 @@ test('Thursday is the weekly day off: never missed, no reminder', () => {
   assert.ok(s.missed.includes('2026-12-08'), 'a Tuesday still is');
   assert.equal(noteStatus('2026-12-10').dayOff, true);
 });
+
+test('a later day shows tracking numbers added to an older round, invoices still waiting, and purchases', async () => {
+  const { addParcels } = await import('../tracking.js');
+  const day = '2026-12-10';
+  const inv = (invNo, customerNo) => ({ invNo, invDate: day, invTime: '09:00:00', customerNo, customerName: `สาขา ${customerNo}`, salesman: '', refNo: '', issuer: '', items: [{ line: 1, sku: 'S1', description: 'TEST', qty: 1, unit: 'ชิ้น', imei: '' }] });
+  saveInvoices([inv('INV-W1', 'W01')], 'w.pdf');
+  const id = ship({ customer_no: 'W01', customer_name: 'สาขา W01', trackings: '800000000881' });
+  db.prepare('UPDATE track_shipments SET created_at = ? WHERE id = ?').run('2026-12-09 15:00:00', id);
+  db.prepare('UPDATE track_parcels SET created_at = ? WHERE shipment_id = ?').run('2026-12-09 15:00:00', id);
+  addParcels(id, '800000000882');
+  db.prepare("UPDATE track_parcels SET created_at = ? WHERE tracking = '800000000882'").run(`${day} 11:00:00`);
+  saveInvoices([inv('INV-W2', 'W02'), inv('INV-W3', 'W02')], 'w2.pdf');
+  db.prepare("UPDATE track_invoices SET created_at = ? WHERE inv_no IN ('INV-W2','INV-W3')").run(`${day} 17:00:00`);
+  const b = db.prepare("INSERT INTO branches (name) VALUES ('สาขาสมมติ')").run().lastInsertRowid;
+  db.prepare("INSERT INTO po_lines (order_date, branch_id, product, qty, supplier) VALUES (?, ?, 'TEST PHONE 8/256', 3, 'ซัพ ก')").run(day, b);
+
+  const s = daySummary(day);
+  assert.deepEqual(s.tracking.sent.map((x) => x.id), [id]);
+  assert.deepEqual(s.tracking.waiting.map((x) => ({ ...x })), [{ customer_name: 'สาขา W02', invoices: 2 }]);
+  assert.deepEqual(s.purchases.map((x) => ({ ...x })), [{ product: 'TEST PHONE 8/256', qty: 3, supplier: 'ซัพ ก', branch: 'สาขาสมมติ' }]);
+});

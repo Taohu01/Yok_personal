@@ -97,3 +97,14 @@ test('a block under the title is found and updated, the title kept', () => {
   assert.equal(r.status, 'updated');
   assert.equal(withTitle(r.text, '2026-12-11'), 'วันที่ 11 ธันวาคม 2569\nเจ้าหน้าที่จัดซื้อ/ติดตามทวงหนี้\n\nงานจากระบบ (อัปเดต 10:00)\nงานที่ทำ\n- ✓ ก\n- ✓ ข');
 });
+
+test('the draft lists purchases and invoices still waiting for a tracking number', () => {
+  const d = draftFromDay(day({
+    cards: { worked: [], open: [], due: [] },
+    purchases: [{ product: 'TEST PHONE 8/256', qty: 3, supplier: 'ซัพ ก', branch: 'สาขาสมมติ' }],
+    tracking: { sent: [], invoicesIn: 2, waiting: [{ customer_name: 'สาขา ข', invoices: 2 }] },
+  }));
+  assert.equal(d, 'สั่งซื้อ\n- TEST PHONE 8/256 × 3 (สาขาสมมติ) — ซัพ ก\n\nส่งสินค้า\n- รับใบ Inv เข้าระบบ 2 ใบ\n- สาขา ข (2 ใบ Inv) — รอเลขพัสดุ');
+  const r = mergeDraft(`งานจากระบบ (อัปเดต 09:00)\nส่งสินค้า\n- รับใบ Inv เข้าระบบ 2 ใบ`, d, '18:00', 'ส่งสินค้า\n- รับใบ Inv เข้าระบบ 2 ใบ');
+  assert.equal(r.text, `งานจากระบบ (อัปเดต 18:00)\n${d}`);
+});

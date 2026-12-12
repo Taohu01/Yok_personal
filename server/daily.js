@@ -24,8 +24,27 @@ export function daySummary(date) {
 
   // ติดตามสินค้า: rounds sent and invoices brought in that day
   const { shipments } = trackingView();
-  const sent = shipments.filter((s) => onDay(s.created_at, date));
+  // a round counts on the day it was made, and again on a later day a tracking number was added to it
+  const parcelDay = new Set(
+    db.prepare('SELECT DISTINCT shipment_id AS id FROM track_parcels WHERE substr(created_at, 1, 10) = ?').all(date).map((r) => r.id),
+  );
+  const sent = shipments.filter((s) => onDay(s.created_at, date) || parcelDay.has(s.id));
   const invoicesIn = db.prepare("SELECT COUNT(*) AS n FROM track_invoices WHERE substr(created_at, 1, 10) = ?").get(date).n;
+  // brought in that day and still waiting for a tracking number, per branch
+  const waiting = db
+    .prepare(
+      `SELECT customer_name, COUNT(*) AS invoices FROM track_invoices
+       WHERE substr(created_at, 1, 10) = ? AND shipment_id IS NULL GROUP BY customer_no, customer_name ORDER BY MIN(id)`,
+    )
+    .all(date);
+
+  // ใบสั่งซื้อ: lines ordered that day
+  const purchases = db
+    .prepare(
+      `SELECT p.product, p.qty, p.supplier, b.name AS branch FROM po_lines p JOIN branches b ON b.id = p.branch_id
+       WHERE p.order_date = ? ORDER BY p.id`,
+    )
+    .all(date);
 
   // สต๊อก: files brought in that day
   const imports = db
@@ -54,8 +73,10 @@ export function daySummary(date) {
       totals: dayTotals(sales),
       bills: sales.map((s) => ({ id: s.id, receipt_no: s.receipt_no, buyer: s.buyer, net: s.net, qty: s.qty, slips: s.slips.length })),
     },
+    purchases,
     tracking: {
       invoicesIn,
+      waiting,
       sent: sent.map((s) => ({
         id: s.id,
         customer_name: s.customer_name,

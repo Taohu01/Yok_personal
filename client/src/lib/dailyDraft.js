@@ -38,6 +38,13 @@ export function draftFromDay(s) {
     gap();
     out.push(`ยอดขาย: ${num(t.bills)} บิล · ${num(t.qty)} ชิ้น · สุทธิ ${num(t.net)} บาท${t.discount ? ` · ส่วนลด ${num(t.discount)} บาท` : ''}${t.noSlip ? ` · ยังไม่มีสลิป ${t.noSlip} บิล` : ''}`);
   }
+  const buys = s.purchases || [];
+  if (buys.length) {
+    gap();
+    out.push('สั่งซื้อ');
+    for (const p of buys) out.push(`- ${p.product} × ${num(p.qty)}${p.branch ? ` (${p.branch})` : ''}${p.supplier ? ` — ${p.supplier}` : ''}`);
+  }
+  const waiting = s.tracking.waiting || [];
   if (s.tracking.sent.length || s.tracking.invoicesIn) {
     gap();
     out.push('ส่งสินค้า');
@@ -47,6 +54,7 @@ export function draftFromDay(s) {
       const how = x.parcels.length ? `เลขพัสดุ ${x.parcels.join(', ')}` : x.note || '';
       out.push(`- ${x.customer_name || 'ไม่ระบุสาขา'}${what ? ` (${what})` : ''}${how ? ` — ${how}` : ''} [${STATE[x.state] || x.state}]`);
     }
+    for (const w of waiting) out.push(`- ${w.customer_name || 'ไม่ระบุสาขา'} (${w.invoices} ใบ Inv) — รอเลขพัสดุ`);
   }
   if (s.stock.imports.length) {
     gap();
@@ -73,7 +81,7 @@ export function draftFromDay(s) {
 }
 
 // the first line of each part draftFromDay writes; an older block is found by these
-const HEADS = ['งานที่ทำ', 'ส่งสินค้า', 'สต๊อก', 'ติดตามทวงหนี้', 'งานค้าง / ต้องตามต่อ'];
+const HEADS = ['งานที่ทำ', 'สั่งซื้อ', 'ส่งสินค้า', 'สต๊อก', 'ติดตามทวงหนี้', 'งานค้าง / ต้องตามต่อ'];
 const isHead = (line) => HEADS.includes(line.trim()) || line.startsWith('ยอดขาย:');
 export const HEADER = /^งานจากระบบ \(อัปเดต \d{1,2}[:.]\d{2}\)$/;
 /** Whether the text already holds a block pulled from the app (the button then reads "อัปเดต"). */
@@ -105,7 +113,7 @@ function findBlock(lines) {
 
 // ---- parts of a block: a heading line and its lines; the sales line is a part on its own
 const SALES = 'ยอดขาย';
-const ORDER = ['งานที่ทำ', SALES, 'ส่งสินค้า', 'สต๊อก', 'ติดตามทวงหนี้', 'งานค้าง / ต้องตามต่อ'];
+const ORDER = ['งานที่ทำ', SALES, 'สั่งซื้อ', 'ส่งสินค้า', 'สต๊อก', 'ติดตามทวงหนี้', 'งานค้าง / ต้องตามต่อ'];
 
 /** Block text -> [{ key, head, items }] (head is '' for the sales part, whose one line is its item). */
 function parts(text) {
