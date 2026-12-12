@@ -45,7 +45,20 @@ function closeLater(key, w) {
  * Default: Thai + English, one block of text (mode 6). A price list in English reads far better
  * with English only and column-aware mode 4: { langs: ['eng'], psm: '4' }.
  */
-export async function ocrImage(buf, { langs = ['tha', 'eng'], psm = '6' } = {}) {
+export async function ocrImage(buf, opts = {}) {
+  return (await recognize(buf, opts)).text || '';
+}
+
+/** Each line of an image with where it sits: [{ text, y0, y1 }], top to bottom. */
+export async function ocrLines(buf, opts = {}) {
+  const data = await recognize(buf, opts, { blocks: true });
+  return (data.blocks || [])
+    .flatMap((b) => b.paragraphs.flatMap((p) => p.lines))
+    .map((l) => ({ text: l.text.replace(/\n$/, ''), y0: l.bbox.y0, y1: l.bbox.y1 }))
+    .sort((a, b) => a.y0 - b.y0);
+}
+
+async function recognize(buf, { langs = ['tha', 'eng'], psm = '6' } = {}, output) {
   const [key, w] = getWorker(langs, psm);
   w.active++;
   clearTimeout(w.timer);
@@ -58,8 +71,8 @@ export async function ocrImage(buf, { langs = ['tha', 'eng'], psm = '6' } = {}) 
       e.status = 503;
       throw e;
     }
-    const { data } = await worker.recognize(buf);
-    return data.text || '';
+    const { data } = await worker.recognize(buf, {}, output);
+    return data;
   } finally {
     w.active--;
     closeLater(key, w);

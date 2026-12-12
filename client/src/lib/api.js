@@ -118,6 +118,7 @@ export const api = {
   unshipInvoice: (id) => request(`/api/tracking/invoices/${id}/unship`, { method: 'POST' }),
   ship: (body) => request('/api/tracking/ship', { method: 'POST', body: JSON.stringify(body) }),
   addTrackParcels: (id, trackings) => request(`/api/tracking/shipments/${id}/parcels`, { method: 'POST', body: JSON.stringify({ trackings }) }),
+  addInvoicesToShipment: (id, ids) => request(`/api/tracking/shipments/${id}/invoices`, { method: 'POST', body: JSON.stringify({ ids }) }),
   deleteTrackParcel: (id) => request(`/api/tracking/parcels/${id}`, { method: 'DELETE' }),
   setShipmentNote: (id, note) => request(`/api/tracking/shipments/${id}`, { method: 'PATCH', body: JSON.stringify({ note }) }),
   unship: (id) => request(`/api/tracking/shipments/${id}/unship`, { method: 'POST' }),

@@ -29,6 +29,31 @@ function tx(fn) {
 /** A customer is its Customer No.; the name is used when a PDF has no number. */
 export const customerKey = (no, name) => (String(no ?? '').trim() ? `no:${String(no).trim().toUpperCase()}` : `name:${String(name ?? '').trim()}`);
 
+const plainName = (n) => String(n ?? '').replace(/\s+/g, '').replace(/สาขา/g, '').replace(/[()]/g, '');
+
+/**
+ * One branch under two customer numbers: invoices from two companies of the group carry each
+ * company's own number for the same branch ("AB001 ร้านตัวอย่าง เมืองใหม่ ร้านตัวอย่าง สาขาเมืองใหม่" and "XY009 ร้านตัวอย่าง เมืองใหม่").
+ * A name that is all inside exactly one other, longer name joins it. Returns customerKey -> the
+ * branch's key and name (the fuller one).
+ * @param {{customer_no, customer_name}[]} customers
+ */
+export function branchKeys(customers) {
+  const named = new Map();
+  for (const c of customers) {
+    const k = customerKey(c.customer_no, c.customer_name);
+    if (!named.has(k)) named.set(k, { key: k, no: c.customer_no || '', name: c.customer_name || '', plain: plainName(c.customer_name) });
+  }
+  const all = [...named.values()];
+  const out = new Map();
+  for (const c of all) {
+    const fuller = c.plain.length >= 4 ? all.filter((o) => o !== c && o.plain.length > c.plain.length && o.plain.includes(c.plain)) : [];
+    const to = fuller.length === 1 ? fuller[0] : c;
+    out.set(c.key, { key: to.key, no: to.no, name: to.name });
+  }
+  return out;
+}
+
 /** Tracking numbers as typed or scanned: several per box allowed, split on spaces/commas/new lines. */
 export function splitTrackings(input) {
   const list = (Array.isArray(input) ? input : String(input ?? '').split(/[\s,;]+/))
@@ -62,10 +87,13 @@ export function view() {
     return { ...v, items: its, qty: its.reduce((n, i) => n + i.qty, 0) };
   });
 
+  const branches = branchKeys(invoices);
+  const branchOf = (no, name) => branches.get(customerKey(no, name)) || { key: customerKey(no, name), no, name };
   const pendingMap = new Map();
   for (const v of withItems.filter((x) => !x.shipment_id)) {
-    const k = customerKey(v.customer_no, v.customer_name);
-    const g = pendingMap.get(k) || { key: k, customer_no: v.customer_no, customer_name: v.customer_name, invoices: [] };
+    const b = branchOf(v.customer_no, v.customer_name);
+    const k = b.key;
+    const g = pendingMap.get(k) || { key: k, customer_no: b.no, customer_name: b.name, invoices: [] };
     g.invoices.push(v);
     pendingMap.set(k, g);
   }
@@ -84,7 +112,7 @@ export function view() {
       const invs = withItems.filter((v) => v.shipment_id === s.id);
       // no numbers: when a note stands in for them, the status is set by hand on the send-out itself
       const state = !ps.length ? (s.note ? (STATES.includes(s.state) && s.state !== 'new' ? s.state : 'moving') : 'none') : ps.every((p) => p.state === 'delivered') ? 'delivered' : ps.some((p) => p.state === 'problem' || p.state === 'returned') ? 'problem' : 'moving';
-      return { ...s, parcels: ps, invoices: invs, qty: invs.reduce((n, v) => n + v.qty, 0), state };
+      return { ...s, branch_key: branchOf(s.customer_no, s.customer_name).key, parcels: ps, invoices: invs, qty: invs.reduce((n, v) => n + v.qty, 0), state };
     });
   return { pending, shipments };
 }
@@ -108,7 +136,35 @@ export function saveInvoices(invoices, filename) {
       added.push(v.invNo);
     }
   });
+  joinSentBox(added);
   return { added, duplicates };
+}
+
+/**
+ * Invoices that went in a box already sent: same branch (under any of its customer numbers), made
+ * the same day before the send-out was entered. They join that send-out instead of waiting on their
+ * own. One made after the box went out is a new parcel and keeps waiting.
+ * @param {string[]} [invNos]  only these (default: every waiting invoice)
+ * @returns {number} how many joined
+ */
+export function joinSentBox(invNos) {
+  const waiting = db.prepare('SELECT id, inv_no, inv_date, inv_time, customer_no, customer_name FROM track_invoices WHERE shipment_id IS NULL').all();
+  const list = invNos ? waiting.filter((v) => invNos.includes(v.inv_no)) : waiting;
+  if (!list.length) return 0;
+  const branches = branchKeys(db.prepare('SELECT DISTINCT customer_no, customer_name FROM track_invoices').all());
+  const canon = (no, name) => branches.get(customerKey(no, name))?.key || customerKey(no, name);
+  const sent = db.prepare('SELECT id, customer_no, customer_name, created_at FROM track_shipments ORDER BY created_at').all();
+  const set = db.prepare('UPDATE track_invoices SET shipment_id = ? WHERE id = ? AND shipment_id IS NULL');
+  let n = 0;
+  tx(() => {
+    for (const v of list) {
+      if (!v.inv_date) continue;
+      const made = `${v.inv_date} ${v.inv_time || '00:00:00'}`;
+      const box = sent.find((s) => canon(s.customer_no, s.customer_name) === canon(v.customer_no, v.customer_name) && s.created_at.slice(0, 10) === v.inv_date && s.created_at >= made);
+      if (box) n += Number(set.run(box.id, v.id).changes);
+    }
+  });
+  return n;
 }
 
 /**
@@ -123,26 +179,52 @@ export function ship({ customer_no = '', customer_name = '', invoiceIds, trackin
     e.status = 400;
     throw e;
   }
-  const key = customerKey(customer_no, customer_name);
+  const branches = branchKeys(db.prepare('SELECT DISTINCT customer_no, customer_name FROM track_invoices').all());
+  const canon = (no, name) => branches.get(customerKey(no, name))?.key || customerKey(no, name);
+  const key = canon(customer_no, customer_name);
   const waiting = db
     .prepare('SELECT id, customer_no, customer_name FROM track_invoices WHERE shipment_id IS NULL')
     .all()
-    .filter((v) => customerKey(v.customer_no, v.customer_name) === key && (!invoiceIds?.length || invoiceIds.map(Number).includes(v.id)));
+    .filter((v) => canon(v.customer_no, v.customer_name) === key && (!invoiceIds?.length || invoiceIds.map(Number).includes(v.id)));
+  // the send-out goes under the branch's fuller name
+  const head = [...branches.values()].find((b) => b.key === key);
+  if (head) Object.assign(waiting[0] || {}, { customer_no: head.no, customer_name: head.name });
   if (!waiting.length) {
     const e = new Error('ไม่มีใบ Inv ที่รอเลขพัสดุของสาขานี้');
     e.status = 404;
     throw e;
   }
+  // a parcel number this branch's send-out already has: the invoices went in that box, join it
+  const same = codes.length
+    ? db
+        .prepare(`SELECT s.id, s.customer_no, s.customer_name FROM track_parcels p JOIN track_shipments s ON s.id = p.shipment_id WHERE p.tracking IN (${codes.map(() => '?').join(',')})`)
+        .all(...codes)
+        .find((s) => canon(s.customer_no, s.customer_name) === key)
+    : null;
   return tx(() => {
-    const id = Number(
-      db.prepare('INSERT INTO track_shipments (customer_no, customer_name, note) VALUES (?, ?, ?)').run(waiting[0].customer_no, waiting[0].customer_name, text).lastInsertRowid,
-    );
+    const id = same
+      ? same.id
+      : Number(db.prepare('INSERT INTO track_shipments (customer_no, customer_name, note) VALUES (?, ?, ?)').run(waiting[0].customer_no, waiting[0].customer_name, text).lastInsertRowid);
+    if (same && text) db.prepare("UPDATE track_shipments SET note = TRIM(note || ' ' || ?) WHERE id = ?").run(text, id);
     const set = db.prepare('UPDATE track_invoices SET shipment_id = ? WHERE id = ?');
     for (const v of waiting) set.run(id, v.id);
     const add = db.prepare('INSERT OR IGNORE INTO track_parcels (shipment_id, tracking) VALUES (?, ?)');
-    for (const c of codes) add.run(id, c);
+    const had = new Set(db.prepare('SELECT tracking FROM track_parcels WHERE shipment_id = ?').all(id).map((p) => p.tracking));
+    for (const c of codes) if (!had.has(c)) add.run(id, c);
     return id;
   });
+}
+
+/** Puts waiting invoices into a send-out already made (they went in the same box). Returns how many. */
+export function addInvoices(shipmentId, ids) {
+  if (!db.prepare('SELECT 1 FROM track_shipments WHERE id = ?').get(Number(shipmentId))) {
+    const e = new Error('ไม่พบรอบส่งนี้');
+    e.status = 404;
+    throw e;
+  }
+  const list = [].concat(ids ?? []).map(Number).filter(Number.isInteger);
+  const set = db.prepare('UPDATE track_invoices SET shipment_id = ? WHERE id = ? AND shipment_id IS NULL');
+  return tx(() => list.reduce((n, id) => n + Number(set.run(Number(shipmentId), id).changes), 0));
 }
 
 export function addParcels(shipmentId, trackings) {
@@ -249,6 +331,10 @@ export function trackingRoutes(app, upload) {
     if (!db.prepare('SELECT 1 FROM track_shipments WHERE id = ?').get(id)) return fail(res, 404, 'ไม่พบรอบส่งนี้');
     addParcels(id, req.body?.trackings);
     res.status(201).json({ view: view() });
+  }));
+  app.post('/api/tracking/shipments/:id/invoices', safe(async (req, res) => {
+    const added = addInvoices(Number(req.params.id), req.body?.ids);
+    res.json({ added, view: view() });
   }));
 
   app.delete('/api/tracking/parcels/:id', (req, res) => {

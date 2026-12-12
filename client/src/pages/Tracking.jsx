@@ -654,6 +654,29 @@ export default function TrackingPage() {
                         }
                       />
                     </header>
+                    {/* the same branch already has a send-out on the way (maybe under its other customer number): these may have gone in it */}
+                    {(data.shipments || [])
+                      .filter((s) => s.branch_key === g.key && s.state !== 'delivered')
+                      .slice(0, 2)
+                      .map((s) => (
+                        <div key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-seam-soft bg-sage-soft/40 px-4 py-2 text-sm">
+                          <span className="min-w-0 flex-1">
+                            สาขานี้มีรอบส่งที่กำลังส่งอยู่
+                            <span className="num text-mute">
+                              {' '}
+                              ({s.customer_no ? `${s.customer_no} · ` : ''}ส่งเมื่อ {stamp(s.created_at)} · {num(s.parcels.length)} กล่อง)
+                            </span>{' '}
+                            ถ้าใบเหล่านี้ไปกล่องเดียวกัน รวมเข้าไปได้เลย
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-outline min-h-8 py-1"
+                            onClick={() => act(() => api.addInvoicesToShipment(s.id, g.invoices.map((v) => v.id)), `รวม ${g.invoices.length} ใบเข้ารอบส่งของ ${s.customer_name} แล้ว`).catch(() => {})}
+                          >
+                            รวมเข้ารอบส่งนี้
+                          </button>
+                        </div>
+                      ))}
                     <ul>
                       {g.shown.map((v) => (
                         <InvoiceRow

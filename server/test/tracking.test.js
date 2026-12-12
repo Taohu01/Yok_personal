@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 const dir = mkdtempSync(join(tmpdir(), 'yok-track-'));
 process.env.YOK_DB = ':memory:';
 process.env.YOK_FILES = join(dir, 'files');
-const { saveInvoices, ship, addParcels, setState, setShipmentState, view, splitTrackings } = await import('../tracking.js');
+const { saveInvoices, ship, addParcels, setState, setShipmentState, view, splitTrackings, branchKeys, addInvoices } = await import('../tracking.js');
+const { db } = await import('../db.js');
 const { parseInvoicePdf } = await import('../parse/invoice.js');
 
 test.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -97,4 +98,49 @@ test('a note can stand in for tracking numbers', () => {
   addParcels(id, '800000000077');
   s = view().shipments.find((x) => x.id === id);
   assert.deepEqual([s.note, s.state], ['สาขามารับเอง ที่ออฟฟิศ', 'moving']);
+});
+
+test('one branch under two customer numbers (two companies) is one branch', () => {
+  const inv = (invNo, customerNo, customerName) => ({ invNo, invDate: '2026-01-05', invTime: '10:00:00', customerNo, customerName, salesman: '', refNo: '', issuer: '', items: [{ line: 1, sku: 'X1', description: 'ของทดลอง', qty: 2, unit: 'ชิ้น', imei: '' }] });
+  saveInvoices([inv('TB-1', 'QA01', 'ร้านทดลอง ทะเลสาบ ร้านทดลอง สาขาทะเลสาบ'), inv('TB-2', 'ZZ09', 'ร้านทดลอง ทะเลสาบ')], 'a.pdf');
+  const k = branchKeys([{ customer_no: 'ZZ09', customer_name: 'ร้านทดลอง ทะเลสาบ' }, { customer_no: 'QA01', customer_name: 'ร้านทดลอง ทะเลสาบ ร้านทดลอง สาขาทะเลสาบ' }]);
+  assert.equal(k.get('no:ZZ09').key, 'no:QA01');
+  // a short name inside two others belongs to neither
+  const two = branchKeys([{ customer_no: 'A', customer_name: 'ร้านทดลอง เกาะ' }, { customer_no: 'B', customer_name: 'ร้านทดลอง เกาะ (เหนือ)' }, { customer_no: 'C', customer_name: 'ร้านทดลอง เกาะ (ใต้)' }]);
+  assert.equal(two.get('no:A').key, 'no:A');
+
+  const g = view().pending.find((p) => p.key === 'no:QA01');
+  assert.equal(g.invoices.length, 2);
+  assert.equal(g.customer_name, 'ร้านทดลอง ทะเลสาบ ร้านทดลอง สาขาทะเลสาบ');
+  // shipping one, then the other joins the same send-out
+  const id = ship({ customer_no: 'QA01', customer_name: '', invoiceIds: [g.invoices.find((v) => v.inv_no === 'TB-1').id], trackings: 'TT00112233' });
+  const rest = view().pending.find((p) => p.key === 'no:QA01');
+  assert.equal(view().shipments.find((s) => s.id === id).branch_key, 'no:QA01');
+  assert.equal(addInvoices(id, rest.invoices.map((v) => v.id)), 1);
+  assert.equal(view().shipments.find((s) => s.id === id).invoices.length, 2);
+});
+
+test('an invoice made the same day before its branch\'s box went out joins that send-out', () => {
+  const inv = (invNo, customerNo, customerName, time) => ({ invNo, invDate: '2026-01-07', invTime: time, customerNo, customerName, salesman: '', refNo: '', issuer: '', items: [{ line: 1, sku: 'X1', description: 'ของทดลอง', qty: 1, unit: 'ชิ้น', imei: '' }] });
+  saveInvoices([inv('TB-9', 'QB01', 'ร้านทดลอง ภูเขา ร้านทดลอง สาขาภูเขา', '15:00:00')], 'b.pdf');
+  const id = ship({ customer_no: 'QB01', trackings: 'TT99887766' });
+  db.prepare("UPDATE track_shipments SET created_at = '2026-01-07 16:30:00' WHERE id = ?").run(id);
+  // the other company's invoice for the same branch, made at noon, uploaded later; and one made after the box left
+  const r = saveInvoices([inv('TB-10', 'YY02', 'ร้านทดลอง ภูเขา', '12:00:00'), inv('TB-11', 'YY02', 'ร้านทดลอง ภูเขา', '17:10:00')], 'c.pdf');
+  assert.equal(r.added.length, 2);
+  const s = view().shipments.find((x) => x.id === id);
+  assert.deepEqual(s.invoices.map((v) => v.inv_no).sort(), ['TB-10', 'TB-9']);
+  assert.ok(view().pending.some((g) => g.invoices.some((v) => v.inv_no === 'TB-11')));
+});
+
+test('a parcel number the branch\'s send-out already has puts the invoice in that send-out', () => {
+  const inv = (invNo, customerNo, customerName) => ({ invNo, invDate: '2026-01-09', invTime: '10:00:00', customerNo, customerName, salesman: '', refNo: '', issuer: '', items: [{ line: 1, sku: 'X1', description: 'ของทดลอง', qty: 1, unit: 'ชิ้น', imei: '' }] });
+  saveInvoices([inv('TB-20', 'QC01', 'ร้านทดลอง ป่าไม้ ร้านทดลอง สาขาป่าไม้')], 'd.pdf');
+  const id = ship({ customer_no: 'QC01', trackings: 'TT55500011 TT55500022' });
+  db.prepare("UPDATE track_shipments SET created_at = '2026-01-08 09:00:00' WHERE id = ?").run(id); // sent the day before: no same-day join
+  saveInvoices([inv('TB-21', 'XX05', 'ร้านทดลอง ป่าไม้')], 'e.pdf');
+  assert.equal(ship({ customer_no: 'XX05', customer_name: 'ร้านทดลอง ป่าไม้', trackings: 'TT55500022' }), id);
+  const s = view().shipments.find((x) => x.id === id);
+  assert.equal(s.invoices.length, 2);
+  assert.equal(s.parcels.length, 2);
 });

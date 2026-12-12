@@ -11,7 +11,8 @@
 import { db } from './db.js';
 import { csvToGrid, decodeText, excelGrids, fileKind } from './parse/grid.js';
 import { rowsFromGrids, rowsFromText, supplierFromFilename, supplierFromText } from './parse/supplierStock.js';
-import { isImage, ocrImage } from './ocr.js';
+import { isImage, ocrImage, ocrLines } from './ocr.js';
+import { rowsFromPoster } from './parse/poster.js';
 import { utf8Name } from './files.js';
 import { poSettings } from './purchase.js';
 import { capture } from './reportShot.js';
@@ -75,8 +76,30 @@ export function saveStock(supplier, rows, source = '') {
   return { supplier: sup, saved: list.length, replaced: Number(removed), brands: brands || [] };
 }
 
+/** The Thai reading of each English line: the one that overlaps it most top to bottom. */
+function pairLines(eng, tha) {
+  return eng.map((e) => {
+    let best = null;
+    let most = 0;
+    for (const t of tha) {
+      const over = Math.min(e.y1, t.y1) - Math.max(e.y0, t.y0);
+      if (over > most) [best, most] = [t, over];
+    }
+    return { eng: e.text, tha: best && most > (e.y1 - e.y0) * 0.4 ? best.text : '' };
+  });
+}
+
 /** One uploaded file -> { rows, supplier, how } (how = where the supplier's name came from). */
 async function readOne(f, name, known, unnamed) {
+  if (isImage(name, f.mimetype) && /\.panels\.png$/i.test(name)) {
+    // a poster the page has stacked panel by panel: read in English and in Thai, line by line
+    const [eng, tha] = [await ocrLines(f.buffer, { langs: ['eng'], psm: '6' }), await ocrLines(f.buffer, { langs: ['tha'], psm: '6' })];
+    const rows = rowsFromPoster(pairLines(eng, tha));
+    const printed = supplierFromText(eng.map((l) => l.text).join('\n'), known);
+    const match = printed && known.find((k) => sameName(k, printed));
+    if (printed) return { rows, supplier: match || printed, how: 'ชื่อในรูป' };
+    return { rows, supplier: unnamed, how: 'รูปที่ไม่มีชื่อ' };
+  }
   if (isImage(name, f.mimetype)) {
     // psm 4 reads most lists best, but where the prices sit far right of the names it splits each
     // line in two and finds nothing; psm 6 keeps those lines whole. Whichever finds more rows wins.
@@ -106,9 +129,10 @@ export async function importStock(files, { supplier = '' } = {}) {
   const unnamed = stockSettings().unnamed;
   const files_ = [];
   for (const f of files) {
-    const name = utf8Name(f);
+    const raw = utf8Name(f);
+    const name = raw.replace(/\.panels(\.png)$/i, '$1'); // the page's mark for a stacked poster
     try {
-      const r = await readOne(f, name, known, unnamed);
+      const r = await readOne(f, raw, known, unnamed);
       if (supplier.trim()) Object.assign(r, { supplier: supplier.trim(), how: 'เลือกเอง' });
       if (!r.rows.length) files_.push({ filename: name, error: 'ไม่เจอรายการสินค้าในไฟล์นี้' });
       else if (!r.supplier) files_.push({ filename: name, items: r.rows.length, error: 'รูปนี้ไม่มีชื่อซัพ ตั้งก่อนว่ารูปที่ไม่มีชื่อเป็นของซัพไหน แล้วนำเข้าใหม่' });

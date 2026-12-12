@@ -8,6 +8,7 @@ import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
 import { num, thaiStamp } from '../lib/thai.js';
 import { cheapestIds, compareStock, searchStock } from '../lib/stockSearch.js';
+import { findPanels } from '../lib/panels.js';
 
 /**
  * Pictures read far better big and dark-on-light: small screenshots are drawn up to twice the size
@@ -26,17 +27,49 @@ async function prepare(file) {
     let sum = 0;
     for (let i = 0; i < px.length; i += 4) sum += (px[i] + px[i + 1] + px[i + 2]) / 3;
     const dark = sum / (px.length / 4) < 110;
-    if (k <= 1.2 && !dark) return file;
+    const layout = !dark && panelsOf(bmp);
+    if (k <= 1.2 && !dark && !layout) return file;
     const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * Math.max(k, 1)), height: Math.round(bmp.height * Math.max(k, 1)) });
     const g = c.getContext('2d');
     g.imageSmoothingQuality = 'high';
     if (dark) g.filter = 'invert(1) grayscale(1)';
     g.drawImage(bmp, 0, 0, c.width, c.height);
-    const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
-    return blob ? new File([blob], file.name.replace(/\.\w+$/, '') + '.png', { type: 'image/png' }) : file;
+    const out = layout ? stack(c, layout, c.width / bmp.width) : c;
+    const blob = await new Promise((ok) => out.toBlob(ok, 'image/png'));
+    // ".panels" tells the server to read it as a poster (rows of model · memory · colours · price)
+    return blob ? new File([blob], file.name.replace(/\.\w+$/, '') + (layout ? '.panels' : '') + '.png', { type: 'image/png' }) : file;
   } catch {
     return file;
   }
+}
+
+/** Side-by-side panels of a poster (see findPanels), from a copy of the picture at most 1200 wide. */
+function panelsOf(bmp) {
+  const s = Math.min(1, 1200 / bmp.width);
+  const w = Math.round(bmp.width * s);
+  const h = Math.round(bmp.height * s);
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bmp, 0, 0, w, h);
+  const px = g.getImageData(0, 0, w, h).data;
+  const gray = new Uint8Array(w * h);
+  for (let i = 0; i < gray.length; i++) gray[i] = (px[i * 4] * 3 + px[i * 4 + 1] * 6 + px[i * 4 + 2]) / 10;
+  const found = findPanels(gray, w, h);
+  return found && { top: found.top / s, panels: found.panels.map(([a, b]) => [a / s, b / s]) };
+}
+
+/** The title above the panels across the top, then each panel under the one before. */
+function stack(src, { top, panels }, k) {
+  const t = Math.round(top * k);
+  const parts = panels.map(([a, b]) => [Math.round(a * k), Math.round(b * k)]);
+  const width = src.width;
+  const c = Object.assign(document.createElement('canvas'), { width, height: t + parts.length * (src.height - t) });
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(src, 0, 0, width, t, 0, 0, width, t);
+  parts.forEach(([a, b], i) => g.drawImage(src, a, t, b - a, src.height - t, 0, t + i * (src.height - t), b - a, src.height - t));
+  return c;
 }
 
 const money = (n) => (n === null || n === undefined ? '' : Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 }));
@@ -427,6 +460,110 @@ function ImportReport({ report, onClose }) {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the supplier box of the order sheet
+/** Where a list under a box goes: fixed on the page (a card would clip it), below or else above. */
+function useFloat(box, show, width = 360) {
+  const [place, setPlace] = useState(null);
+  useLayoutEffect(() => {
+    if (!show) return setPlace(null);
+    const at = () => {
+      const r = box.current?.getBoundingClientRect();
+      if (!r) return;
+      const below = window.innerHeight - r.bottom - 12;
+      const up = below < 220 && r.top > below;
+      setPlace({
+        left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
+        width: Math.max(r.width, width),
+        ...(up ? { bottom: window.innerHeight - r.top + 4, maxHeight: r.top - 12 } : { top: r.bottom + 4, maxHeight: below }),
+      });
+    };
+    at();
+    window.addEventListener('scroll', at, true);
+    window.addEventListener('resize', at);
+    return () => (window.removeEventListener('scroll', at, true), window.removeEventListener('resize', at));
+  }, [show, box, width]);
+  return place;
+}
+
+/**
+ * Every supplier to choose from, not only the ones matching what's in the box. When the line's
+ * product is in someone's stock, those suppliers come first with their price, the cheapest marked.
+ * @param {{supplier, price, qty, best?}[]} offers  see offersFor
+ */
+export function SupplierPicker({ value, onChange, suppliers, offers = [], onBlur, onKeyDown, ...rest }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState(false);
+  const [at, setAt] = useState(-1);
+  const box = useRef();
+  const list = useMemo(() => {
+    const has = new Set(offers.map((o) => o.supplier.toLowerCase()));
+    const rows = [...offers, ...suppliers.filter((s) => s && !has.has(s.toLowerCase())).map((s) => ({ supplier: s }))];
+    const q = String(value ?? '').trim().toLowerCase();
+    // only what was typed narrows it; a name already in the box shows everyone
+    return typed && q ? rows.filter((r) => r.supplier.toLowerCase().includes(q)) : rows;
+  }, [offers, suppliers, value, typed]);
+  const show = open && list.length > 0;
+  const place = useFloat(box, show);
+  useEffect(() => setAt(-1), [value, open]);
+  const take = (s) => {
+    onChange(s);
+    setOpen(false);
+    setTyped(false);
+  };
+  const key = (e) => {
+    if (show && e.key === 'ArrowDown') return e.preventDefault(), setAt((i) => (i + 1) % list.length);
+    if (show && e.key === 'ArrowUp') return e.preventDefault(), setAt((i) => (i - 1 + list.length) % list.length);
+    if (show && e.key === 'Enter' && at >= 0) return e.preventDefault(), take(list[at].supplier);
+    if (e.key === 'Escape') setOpen(false);
+    onKeyDown?.(e);
+  };
+  return (
+    <div className="relative">
+      <input
+        ref={box}
+        value={value}
+        onChange={(e) => (onChange(e.target.value), setTyped(true), setOpen(true))}
+        onFocus={() => (setOpen(true), setTyped(false))}
+        onClick={() => setOpen(true)}
+        onBlur={(e) => (setTimeout(() => setOpen(false), 150), onBlur?.(e))}
+        onKeyDown={key}
+        role="combobox"
+        aria-expanded={show}
+        autoComplete="off"
+        className="field w-full py-1.5 pr-7"
+        {...rest}
+      />
+      <ChevronDown size={15} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-mute" />
+      {show &&
+        place &&
+        createPortal(
+          <ul role="listbox" style={{ position: 'fixed', ...place, maxHeight: Math.min(place.maxHeight, 360) }} className="z-50 overflow-y-auto rounded-[12px] border border-seam bg-paper p-1 font-sans text-[15px] text-ink shadow-lg">
+            {list.map((o, i) => (
+              <li
+                key={o.supplier}
+                role="option"
+                aria-selected={i === at}
+                onMouseDown={(e) => (e.preventDefault(), take(o.supplier))}
+                onMouseEnter={() => setAt(i)}
+                className={[
+                  'flex cursor-pointer items-center gap-2 rounded-[8px] px-3 py-1.5',
+                  i === at ? 'bg-sage-soft' : '',
+                  o.price !== undefined && i === offers.length - 1 && list.length > offers.length && !typed ? 'mb-1 border-b border-seam-soft' : '',
+                ].join(' ')}
+              >
+                <span className={['min-w-0 flex-1 truncate', o.supplier.toLowerCase() === String(value).toLowerCase() ? 'font-semibold' : ''].join(' ')}>{o.supplier}</span>
+                {o.best && <span className="rounded-full bg-ok/10 px-1.5 text-[12px] font-semibold text-ok">ถูกสุด</span>}
+                {o.price !== undefined && <span className="num text-[13px] text-mute">{o.price === null ? 'มีรุ่นนี้' : `ส่ง ${money(o.price)}`}</span>}
+                {o.qty === 0 && <span className="text-[12px] text-danger">หมด</span>}
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )}
     </div>
   );
 }

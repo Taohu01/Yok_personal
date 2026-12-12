@@ -7,8 +7,8 @@ import { fromISO, num, thaiShort, todayISO } from '../lib/thai.js';
 import { PageHeader, Segmented } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
 import { NO_SUPPLIER, OFFICE, bySupplier, supplierText } from '../lib/purchase.js';
-import { pickList } from '../lib/stockSearch.js';
-import { ProductPicker, StockPanel } from '../components/SupplierStock.jsx';
+import { offersFor, pickList } from '../lib/stockSearch.js';
+import { ProductPicker, StockPanel, SupplierPicker } from '../components/SupplierStock.jsx';
 
 const shift = (iso, n) => {
   const d = fromISO(iso);
@@ -30,7 +30,7 @@ async function download(fmt, date, supplier) {
 }
 
 // ---------------------------------------------------------------- one line of a branch's sheet
-function LineRow({ line, index, onSave, onDelete }) {
+function LineRow({ line, index, suppliers, stock, onSave, onDelete }) {
   const [v, setV] = useState(line);
   useEffect(() => setV(line), [line]);
   const commit = () => {
@@ -40,6 +40,7 @@ function LineRow({ line, index, onSave, onDelete }) {
   };
   const enter = (e) => e.key === 'Enter' && e.currentTarget.blur();
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
+  const offers = useMemo(() => offersFor(stock, v.product, v.color), [stock, v.product, v.color]);
   return (
     <tr className="border-t border-seam-soft align-top">
       <td className="num py-2 pr-2 pl-4 text-right text-mute">{index + 1}</td>
@@ -53,7 +54,16 @@ function LineRow({ line, index, onSave, onDelete }) {
         <input value={v.qty} onChange={set('qty')} onBlur={commit} onKeyDown={enter} inputMode="numeric" aria-label={`จำนวนแถว ${index + 1}`} className="field num w-20 py-1.5 text-right" />
       </td>
       <td className="px-2 py-1.5">
-        <input value={v.supplier} onChange={set('supplier')} onBlur={commit} onKeyDown={enter} list="po-suppliers" placeholder={NO_SUPPLIER} aria-label={`ซัพแถว ${index + 1}`} className="field w-full py-1.5" />
+        <SupplierPicker
+          value={v.supplier}
+          onChange={(s) => setV((x) => ({ ...x, supplier: s }))}
+          onBlur={commit}
+          onKeyDown={enter}
+          suppliers={suppliers}
+          offers={offers}
+          placeholder={NO_SUPPLIER}
+          aria-label={`ซัพแถว ${index + 1}`}
+        />
       </td>
       <td className="px-2 py-1.5">
         <input value={v.note} onChange={set('note')} onBlur={commit} onKeyDown={enter} aria-label={`หมายเหตุแถว ${index + 1}`} className="field w-full py-1.5" />
@@ -68,7 +78,7 @@ function LineRow({ line, index, onSave, onDelete }) {
 }
 
 /** The empty row at the foot of the sheet: type, Enter, next. Picking a known product fills its supplier. */
-function AddLine({ products, items, onAdd }) {
+function AddLine({ products, items, suppliers, stock, onAdd }) {
   const blank = { product: '', color: '', qty: '1', supplier: '', note: '' };
   const [v, setV] = useState(blank);
   const [busy, setBusy] = useState(false);
@@ -90,6 +100,7 @@ function AddLine({ products, items, onAdd }) {
       return next;
     });
   };
+  const offers = useMemo(() => offersFor(stock, v.product, v.color), [stock, v.product, v.color]);
   const submit = async (e) => {
     e.preventDefault();
     if (!v.product.trim() || busy) return;
@@ -110,7 +121,7 @@ function AddLine({ products, items, onAdd }) {
       <ProductPicker inputRef={first} value={v.product} onChange={set('product')} onPick={pick} items={items} placeholder="พิมพ์รุ่น เช่น a57 256" aria-label="สินค้าที่จะเพิ่ม" />
       <input value={v.color} onChange={set('color')} list="po-colors" placeholder="สี" aria-label="สี" className="field py-1.5" />
       <input ref={qtyRef} value={v.qty} onChange={set('qty')} inputMode="numeric" aria-label="จำนวน" className="field num py-1.5 text-right" />
-      <input value={v.supplier} onChange={set('supplier')} list="po-suppliers" placeholder="ซัพ" aria-label="ซัพพลายเออร์" className="field py-1.5" />
+      <SupplierPicker value={v.supplier} onChange={set('supplier')} suppliers={suppliers} offers={offers} placeholder="ซัพ" aria-label="ซัพพลายเออร์" />
       <input value={v.note} onChange={set('note')} placeholder="หมายเหตุ" aria-label="หมายเหตุ" className="field py-1.5" />
       <button type="submit" className="btn btn-primary min-h-9 py-1" disabled={!v.product.trim() || busy}>
         {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Plus size={17} />}
@@ -482,12 +493,12 @@ export default function PurchasePage() {
                 </thead>
                 <tbody>
                   {lines.map((l, i) => (
-                    <LineRow key={l.id} line={l} index={i} onSave={save} onDelete={(id) => act(() => api.deletePurchaseLine(id)).catch(() => {})} />
+                    <LineRow key={l.id} line={l} index={i} suppliers={data.suppliers} stock={stock.items} onSave={save} onDelete={(id) => act(() => api.deletePurchaseLine(id)).catch(() => {})} />
                   ))}
                 </tbody>
               </table>
               {!lines.length && <p className="px-5 py-4 text-mute">พิมพ์สินค้าที่ {branch.name} สั่งในแถวล่าง แล้วกด Enter</p>}
-              <AddLine key={branch.id} products={data.products} items={pickItems} onAdd={(v) => act(() => api.addPurchaseLine({ date, branch_id: branch.id, ...v }))} />
+              <AddLine key={branch.id} products={data.products} items={pickItems} suppliers={data.suppliers} stock={stock.items} onAdd={(v) => act(() => api.addPurchaseLine({ date, branch_id: branch.id, ...v }))} />
             </section>
           ) : (
             <p className="leaf px-5 py-6 text-mute">เพิ่มรายชื่อสาขาทางซ้ายก่อน แล้วค่อยจดใบสั่งของแต่ละสาขา</p>

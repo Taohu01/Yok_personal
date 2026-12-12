@@ -112,7 +112,7 @@ const colorOf = (it) => colorWords(String(it.color ?? '').trim() || modelParts(i
 const COLOR_WORDS = {
   ดำ: 'black', สีดำ: 'black', ขาว: 'white', สีขาว: 'white', เทา: 'gray', grey: 'gray', เงิน: 'silver', ทอง: 'gold',
   น้ำเงิน: 'blue', ฟ้า: 'blue', เขียว: 'green', ม่วง: 'purple', ชมพู: 'pink', แดง: 'red', ส้ม: 'orange',
-  เหลือง: 'yellow', ครีม: 'cream', น้ำตาล: 'brown', ไวโอเล็ต: 'violet', lavendar: 'lavender', colour: '', color: '', สี: '',
+  เหลือง: 'yellow', ครีม: 'cream', น้ำตาล: 'brown', ไวโอเล็ต: 'purple', violet: 'purple', lavendar: 'lavender', colour: '', color: '', สี: '',
 };
 
 /** "Midnight-Black" -> ['black', 'midnight'], "สีดำ" -> ['black']: the colour's words, sorted. */
@@ -217,4 +217,29 @@ export function cheapestIds(items) {
     if (o?.id !== undefined) ids.add(o.id);
   }
   return ids;
+}
+
+/**
+ * Every supplier's line for this model (and colour, when given), cheapest first, one per supplier:
+ * what to offer in the supplier box once a product is typed.
+ * @returns {{supplier, price, qty, best?: boolean}[]}
+ */
+export function offersFor(items, product, color = '') {
+  if (!String(product ?? '').trim()) return [];
+  const q = { product, color, supplier: '\u0000' };
+  const keys = itemKeys([...items, q]);
+  const mine = keys.at(-1);
+  const model = mine.split('|')[0];
+  const per = new Map();
+  items.forEach((it, i) => {
+    if (!it.supplier || (color ? keys[i] !== mine : keys[i].split('|')[0] !== model)) return;
+    const p = priceOf(it);
+    const had = per.get(it.supplier);
+    if (!had || (p !== null && (priceOf(had) === null || p < priceOf(had)))) per.set(it.supplier, it);
+  });
+  const list = [...per.values()].map((it) => ({ supplier: it.supplier, price: priceOf(it), qty: it.qty ?? null }));
+  list.sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+  const best = list.find((o) => o.price !== null && o.qty !== 0);
+  if (best && list.length > 1) best.best = true;
+  return list;
 }

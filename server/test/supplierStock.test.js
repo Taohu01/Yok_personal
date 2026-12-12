@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 process.env.YOK_DB = ':memory:';
 const { rowsFromGrid, rowsFromGrids, rowsFromText, splitName, isColor } = await import('../parse/supplierStock.js');
 const { saveStock, stockView } = await import('../supplierStock.js');
-const { searchStock, pickList, mergeStock, compareStock, cheapestIds, colorWords } = await import('../../client/src/lib/stockSearch.js');
+const { searchStock, pickList, mergeStock, compareStock, cheapestIds, colorWords, offersFor } = await import('../../client/src/lib/stockSearch.js');
 const { stockXlsx } = await import('../stockExport.js');
 
 test('colour comes off the end of a name', () => {
@@ -229,4 +229,15 @@ test('one model written with or without chip, battery and charger specs', () => 
   ]);
   assert.deepEqual(splitName('PHONEX SMART 2 4/128GB G81U 7500MAH 45W SHADOW BLACK ~~'), { product: 'PHONEX SMART 2 4/128GB G81U 7500MAH 45W', color: 'SHADOW BLACK' });
   assert.deepEqual(splitName('Phonex Hot 7 4+128 Dive Blue w/std'), { product: 'Phonex Hot 7 4+128 w/std', color: 'Dive Blue' });
+});
+
+test('the supplier box offers whoever has the model, cheapest first', () => {
+  const items = [
+    { supplier: 'ซัพ ก', product: 'Phonex A5 4/64', color: 'Black', qty: 2, price: 4900 },
+    { supplier: 'ซัพ ข', product: 'PHONEX A5 4+64 w/std', color: 'ดำ', qty: 1, price: 4700 },
+    { supplier: 'ซัพ ค', product: 'Phonex A5 4/64', color: 'Blue', qty: 1, price: 4500 },
+  ];
+  assert.deepEqual(offersFor(items, 'Phonex A5 4/64', 'Black').map((o) => [o.supplier, o.price, !!o.best]), [['ซัพ ข', 4700, true], ['ซัพ ก', 4900, false]]);
+  assert.equal(offersFor(items, 'Phonex A5 4/64', '').length, 3);
+  assert.deepEqual(offersFor(items, '', ''), []);
 });
