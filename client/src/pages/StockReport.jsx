@@ -42,6 +42,7 @@ export default function StockReportPage() {
             <thead>
               <tr className="border-b-2 border-cover/30 bg-wash text-left text-[12px] text-mute">
                 <th className="w-[64px] py-2 pr-2 pl-6 text-right font-semibold">ลำดับ</th>
+                <th className="w-[96px] px-2 py-2 font-semibold">ยี่ห้อ</th>
                 <th className="px-2 py-2 font-semibold">รุ่นสินค้า</th>
                 <th className="w-[130px] px-2 py-2 font-semibold">สี</th>
                 <th className={['w-[80px] py-2 pl-2 text-right font-semibold', prices ? 'pr-2' : 'pr-6'].join(' ')}>คงเหลือ</th>
@@ -53,6 +54,7 @@ export default function StockReportPage() {
               {lines.map((l, i) => (
                 <tr key={`${l.product}|${l.color}`} className="break-inside-avoid border-b border-seam-soft align-top">
                   <td className="num py-1.5 pr-2 pl-6 text-right text-mute">{i + 1}</td>
+                  <td className="px-2 py-1.5 text-[12px] text-mute">{l.brand || '—'}</td>
                   <td className="px-2 py-1.5 font-semibold">{l.product}</td>
                   <td className="px-2 py-1.5">{l.color || '—'}</td>
                   <td className={['num py-1.5 pl-2 text-right font-bold', prices ? 'pr-2' : 'pr-6'].join(' ')}>{l.qty === null ? '—' : num(l.qty)}</td>

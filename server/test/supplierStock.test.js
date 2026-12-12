@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 process.env.YOK_DB = ':memory:';
 const { rowsFromGrid, rowsFromGrids, rowsFromText, splitName, isColor } = await import('../parse/supplierStock.js');
 const { saveStock, stockView } = await import('../supplierStock.js');
-const { searchStock, pickList, mergeStock, compareStock, cheapestIds, colorWords, offersFor } = await import('../../client/src/lib/stockSearch.js');
+const { searchStock, pickList, mergeStock, compareStock, cheapestIds, colorWords, offersFor, brandOf } = await import('../../client/src/lib/stockSearch.js');
 const { stockXlsx } = await import('../stockExport.js');
 
 test('colour comes off the end of a name', () => {
@@ -240,4 +240,19 @@ test('the supplier box offers whoever has the model, cheapest first', () => {
   assert.deepEqual(offersFor(items, 'Phonex A5 4/64', 'Black').map((o) => [o.supplier, o.price, !!o.best]), [['ซัพ ข', 4700, true], ['ซัพ ก', 4900, false]]);
   assert.equal(offersFor(items, 'Phonex A5 4/64', '').length, 3);
   assert.deepEqual(offersFor(items, '', ''), []);
+});
+
+test('export lines carry a brand, grouped by brand', () => {
+  assert.equal(brandOf('GALAXY A57 5G 8/256'), 'SAMSUNG');
+  assert.equal(brandOf('iPhone 17 256GB'), 'APPLE');
+  assert.equal(brandOf('XMI Redmi Note 15 8+256'), 'XIAOMI');
+  assert.equal(brandOf('5G A07 6/128'), 'SAMSUNG');
+  assert.equal(brandOf('Phonex A5', 'acme'), 'ACME');
+  assert.equal(brandOf('Phonex A5'), '');
+  const lines = mergeStock([
+    { product: 'VIVO Y29 8/256', qty: 1 },
+    { product: 'Phonex A5', qty: 1 },
+    { product: 'OPPO A6 4/128', qty: 1 },
+  ]);
+  assert.deepEqual(lines.map((l) => l.brand), ['OPPO', 'VIVO', '']);
 });

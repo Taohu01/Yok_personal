@@ -41,6 +41,29 @@ export function pickList(stock, history) {
   return [...stock, ...past];
 }
 
+// Words in a product name that say whose it is (a supplier's own Brand column wins when it has one).
+const BRAND_WORDS = {
+  SAMSUNG: 'SAMSUNG', GALAXY: 'SAMSUNG',
+  APPLE: 'APPLE', IPHONE: 'APPLE', IPAD: 'APPLE', MACBOOK: 'APPLE', AIRPODS: 'APPLE', IMAC: 'APPLE',
+  XIAOMI: 'XIAOMI', XMI: 'XIAOMI', REDMI: 'XIAOMI', POCO: 'XIAOMI',
+  OPPO: 'OPPO', RENO: 'OPPO', VIVO: 'VIVO', REALME: 'REALME', HONOR: 'HONOR', HUAWEI: 'HUAWEI',
+  INFINIX: 'INFINIX', TECNO: 'TECNO', APRO: 'APRO', 'M-HORSE': 'M-HORSE', NOKIA: 'NOKIA', HMD: 'HMD',
+  ALLDOCUBE: 'ALLDOCUBE', ZTE: 'ZTE', LENOVO: 'LENOVO', BEYOND: 'BEYOND', BENCO: 'BENCO', TWZ: 'TWZ',
+  MOTOROLA: 'MOTOROLA', MOTO: 'MOTOROLA', ONEPLUS: 'ONEPLUS', NOTHING: 'NOTHING', GOOGLE: 'GOOGLE', PIXEL: 'GOOGLE',
+};
+const BRAND_ALIAS = { GALAXY: 'SAMSUNG', XMI: 'XIAOMI', REDMI: 'XIAOMI', IPHONE: 'APPLE' };
+
+/** The brand of a stock line, in capitals ('' when the name doesn't say). */
+export function brandOf(product, brand = '') {
+  const own = String(brand ?? '').trim().toUpperCase();
+  if (own) return BRAND_ALIAS[own] || own;
+  const words = String(product ?? '').toUpperCase().split(/[^A-Z0-9-]+/).filter(Boolean);
+  for (const w of words) if (BRAND_WORDS[w]) return BRAND_WORDS[w];
+  const name = words.filter((w) => !/^[45]G$/.test(w)).join(' ');
+  if (/^(S\d{2}|A\d{2}S?|M\d{2}|Z (FLIP|FOLD)|TAB S\d|TAB A\d)\b/.test(name)) return 'SAMSUNG';
+  return '';
+}
+
 const numOr = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 /**
@@ -71,7 +94,14 @@ export function mergeStock(items) {
   }
   return [...lines.values()]
     .filter((l) => l.qty !== 0)
-    .sort((a, b) => a.product.localeCompare(b.product, 'en', { numeric: true, sensitivity: 'base' }) || a.color.localeCompare(b.color));
+    .map((l) => ({ ...l, brand: brandOf(l.product, l.brand) }))
+    .sort(
+      (a, b) =>
+        !a.brand - !b.brand ||
+        a.brand.localeCompare(b.brand) ||
+        a.product.localeCompare(b.product, 'en', { numeric: true, sensitivity: 'base' }) ||
+        a.color.localeCompare(b.color),
+    );
 }
 
 /**
