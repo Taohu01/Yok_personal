@@ -15,6 +15,7 @@ import { dailyRoutes } from './daily.js';
 import { trackingRoutes } from './tracking.js';
 import { scanRoutes } from './trackScan.js';
 import { debtRoutes } from './debts.js';
+import { closedRoutes } from './closedCases.js';
 import { purchaseRoutes } from './purchase.js';
 import { supplierStockRoutes } from './supplierStock.js';
 
@@ -211,6 +212,7 @@ salesRoutes(app, upload);
 trackingRoutes(app, upload);
 scanRoutes(app, upload);
 debtRoutes(app, upload);
+closedRoutes(app, upload);
 purchaseRoutes(app);
 supplierStockRoutes(app, upload);
 

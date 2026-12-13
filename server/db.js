@@ -310,6 +310,17 @@ db.exec(`
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL DEFAULT ''
   );
+
+  -- ปิดเคส: closed contracts, read from screenshots of the POS contract page; the reason is written by hand
+  CREATE TABLE IF NOT EXISTS closed_cases (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL,
+    branch      TEXT    NOT NULL DEFAULT '',
+    reason      TEXT    NOT NULL DEFAULT '',
+    closed_date TEXT    NOT NULL,                  -- YYYY-MM-DD (ค.ศ.)
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+  );
 `);
 
 // สต๊อกซัพ: the brand of each item, so a new file for one brand replaces only that brand

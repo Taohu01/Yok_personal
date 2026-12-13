@@ -27,10 +27,18 @@ function bounds(w) {
 export default function DeskCat() {
   const cfg = useCat();
   if (!cfg.on) return null;
-  return <Cat cfg={cfg} />;
+  return (
+    <>
+      <Cat cfg={cfg} main />
+      {cfg.two && <Cat cfg={cfg} />}
+    </>
+  );
 }
 
-function Cat({ cfg }) {
+// The first cat (main) keeps the reminders and the Pomodoro; the second one only keeps you company.
+function Cat({ cfg, main = false }) {
+  const palKey = main ? 'palette' : 'palette2';
+  const xKey = main ? 'yok.cat.x' : 'yok.cat.x2';
   const canvas = useRef(null);
   const box = useRef(null);
   const button = useRef(null);
@@ -40,6 +48,7 @@ function Cat({ cfg }) {
   const [bits, setBits] = useState([]); // floating hearts and z's
   const [menu, setMenu] = useState(false);
   const [pomo, setPomo] = useState(() => {
+    if (!main) return null;
     try {
       const p = JSON.parse(localStorage.getItem(POMO_KEY) || 'null');
       return p && p.endsAt > Date.now() - 60_000 ? p : null;
@@ -75,7 +84,7 @@ function Cat({ cfg }) {
     const [lo, hi] = bounds(W);
     const s = {
       S, W, H,
-      x: Math.min(hi, Math.max(lo, +(localStorage.getItem('yok.cat.x') || rnd(lo, hi)))),
+      x: Math.min(hi, Math.max(lo, +(localStorage.getItem(xKey) || rnd(lo, hi)))),
       y: 0, // height above the floor (falling)
       vy: 0,
       mode: 'sit',
@@ -213,11 +222,11 @@ function Cat({ cfg }) {
       // draw
       const flip = s.facing > 0 && (frame === 'run_a' || frame === 'run_b');
       g.clearRect(0, 0, W, H);
-      g.drawImage(frameCanvas(frame, cfgRef.current.palette, flip), 0, 0, W, H);
+      g.drawImage(frameCanvas(frame, cfgRef.current[palKey], flip), 0, 0, W, H);
       const eyes = EYE_CELLS[frame];
       if (eyes) {
         const r = cv.getBoundingClientRect();
-        g.fillStyle = (PALETTES[cfgRef.current.palette] || PALETTES['orange tabby']).P;
+        g.fillStyle = (PALETTES[cfgRef.current[palKey]] ||PALETTES['orange tabby']).P;
         for (const [ex0, ey] of eyes) {
           const ex = flip ? GRID_W - 3 - ex0 : ex0;
           const cx = r.left + (ex + 1.5) * S;
@@ -240,7 +249,7 @@ function Cat({ cfg }) {
       s.x = Math.min(b, Math.max(a, s.x));
     };
     window.addEventListener('resize', onResize);
-    const save = setInterval(() => localStorage.setItem('yok.cat.x', String(Math.round(s.x))), 15_000);
+    const save = setInterval(() => localStorage.setItem(xKey, String(Math.round(s.x))), 15_000);
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(save);
@@ -309,12 +318,13 @@ function Cat({ cfg }) {
         s.mode = 'sit';
         s.until = performance.now() + 4000;
       } else s.vy = 1; // start falling
-      localStorage.setItem('yok.cat.x', String(Math.round(s.x)));
+      localStorage.setItem(xKey, String(Math.round(s.x)));
     } else if (press && !press.moved) setMenu((m) => !m);
   };
 
   // ---- reminders: stretch every N minutes, Pomodoro loop ----
   useEffect(() => {
+    if (!main) return undefined;
     const id = setInterval(() => {
       const s = sim.current;
       if (!s) return;
@@ -334,6 +344,7 @@ function Cat({ cfg }) {
     return () => clearInterval(id);
   }, []);
   useEffect(() => {
+    if (!main) return undefined;
     if (!pomo) return localStorage.removeItem(POMO_KEY);
     localStorage.setItem(POMO_KEY, JSON.stringify(pomo));
     const left = pomo.endsAt - Date.now();
@@ -426,6 +437,8 @@ function Cat({ cfg }) {
       {menu && (
         <CatMenu
           cfg={cfg}
+          main={main}
+          palKey={palKey}
           pomo={pomo}
           onClose={() => {
             setMenu(false);
@@ -440,7 +453,7 @@ function Cat({ cfg }) {
   );
 }
 
-function CatMenu({ cfg, pomo, onClose, onPomo, onStopPomo, onSleep }) {
+function CatMenu({ cfg, main, palKey, pomo, onClose, onPomo, onStopPomo, onSleep }) {
   const ref = useRef(null);
   useEffect(() => {
     ref.current?.querySelector('button, select, input')?.focus();
@@ -456,7 +469,7 @@ function CatMenu({ cfg, pomo, onClose, onPomo, onStopPomo, onSleep }) {
   return (
     <div ref={ref} role="dialog" aria-label="ตั้งค่าแมว" className="cat-menu leaf">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="font-stamp text-[17px] font-bold text-cover-deep">แมวบนจอ</p>
+        <p className="font-stamp text-[17px] font-bold text-cover-deep">{main ? 'แมวบนจอ' : 'แมวตัวที่สอง'}</p>
         <button type="button" className="btn btn-ghost min-h-8 px-1.5 py-1" onClick={onClose} aria-label="ปิดเมนูแมว">
           <X size={18} />
         </button>
@@ -471,20 +484,29 @@ function CatMenu({ cfg, pomo, onClose, onPomo, onStopPomo, onSleep }) {
               type="button"
               className="cat-swatch"
               style={{ '--fur': PALETTES[p].B, '--edge': PALETTES[p].K }}
-              aria-pressed={cfg.palette === p}
+              aria-pressed={cfg[palKey] === p}
               aria-label={PALETTE_NAMES[p]}
               title={PALETTE_NAMES[p]}
-              onClick={() => setCat({ palette: p })}
+              onClick={() => setCat({ [palKey]: p })}
             />
           ))}
         </div>
       </fieldset>
+
+      {main && (
+        <label className="mb-3 flex items-center justify-between gap-3 text-[14px]">
+          แมวตัวที่สอง
+          <input type="checkbox" className="size-4 accent-[var(--color-cover)]" checked={cfg.two} onChange={(e) => setCat({ two: e.target.checked })} />
+        </label>
+      )}
 
       <label className="mb-3 flex items-center justify-between gap-3 text-[14px]">
         เสียงครางตอนลูบหัว
         <input type="checkbox" className="size-4 accent-[var(--color-cover)]" checked={cfg.sound} onChange={(e) => setCat({ sound: e.target.checked })} />
       </label>
 
+      {main && (
+        <>
       <label className="label" htmlFor="cat-stretch">
         เตือนยืดเส้น
       </label>
@@ -514,13 +536,15 @@ function CatMenu({ cfg, pomo, onClose, onPomo, onStopPomo, onSleep }) {
           </button>
         )}
       </div>
+        </>
+      )}
 
       <div className="flex gap-2">
         <button type="button" className="btn btn-ghost flex-1" onClick={onSleep}>
           ให้นอน
         </button>
-        <button type="button" className="btn btn-ghost flex-1" onClick={() => setCat({ on: false })}>
-          ซ่อนแมว
+        <button type="button" className="btn btn-ghost flex-1" onClick={() => setCat(main ? { on: false } : { two: false })}>
+          {main ? 'ซ่อนแมว' : 'เอาตัวนี้ออก'}
         </button>
       </div>
 

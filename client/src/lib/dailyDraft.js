@@ -80,40 +80,17 @@ export function draftFromDay(s) {
   return out.join('\n');
 }
 
-// the first line of each part draftFromDay writes; an older block is found by these
+// the first line of each part draftFromDay writes
 const HEADS = ['งานที่ทำ', 'สั่งซื้อ', 'ส่งสินค้า', 'สต๊อก', 'ติดตามทวงหนี้', 'งานค้าง / ต้องตามต่อ'];
-const isHead = (line) => HEADS.includes(line.trim()) || line.startsWith('ยอดขาย:');
 export const HEADER = /^งานจากระบบ \(อัปเดต \d{1,2}[:.]\d{2}\)$/;
 /** Whether the text already holds a block pulled from the app (the button then reads "อัปเดต"). */
 export const hasBlock = (text) => String(text).split('\n').some((l) => HEADER.test(l.trim()));
 const header = (time) => `งานจากระบบ (อัปเดต ${time})`;
 
-/** Where the block from the app sits in `text`: [start, end] line indexes, or null. */
-function findBlock(lines) {
-  let start = lines.findIndex((l) => HEADER.test(l.trim()));
-  let i;
-  if (start >= 0) i = start + 1;
-  else {
-    // written before the block had a header: the text opens with one of its parts
-    const first = lines.findIndex((l) => l.trim());
-    if (first < 0 || !isHead(lines[first])) return null;
-    start = first;
-    i = first;
-  }
-  // take whole parts (a part runs to the next blank line) while they are the app's parts
-  let end = i - 1;
-  while (i < lines.length) {
-    while (i < lines.length && !lines[i].trim()) i++;
-    if (i >= lines.length || !isHead(lines[i])) break;
-    while (i < lines.length && lines[i].trim()) i++;
-    end = i - 1;
-  }
-  return { start, end };
-}
-
 // ---- parts of a block: a heading line and its lines; the sales line is a part on its own
 const SALES = 'ยอดขาย';
 const ORDER = ['งานที่ทำ', SALES, 'สั่งซื้อ', 'ส่งสินค้า', 'สต๊อก', 'ติดตามทวงหนี้', 'งานค้าง / ต้องตามต่อ'];
+const rank = (k) => (ORDER.includes(k) ? ORDER.indexOf(k) : ORDER.length);
 
 /** Block text -> [{ key, head, items }] (head is '' for the sales part, whose one line is its item). */
 function parts(text) {
@@ -127,77 +104,99 @@ function parts(text) {
   return out;
 }
 
-/**
- * One part, three ways: `base` = what the app wrote last time, `mine` = the part as it is now
- * (maybe edited), `theirs` = what the app says now.
- * - a line the writer added or edited (not in base) stays;
- * - a line the writer deleted (in base, not in mine) does not come back;
- * - an untouched line from the app that is no longer true (in base and mine, not in theirs) goes;
- * - a new line from the app (in theirs, not in base or mine) is added next to its neighbour.
- */
-function mergeItems(base, mine, theirs) {
-  const b = new Set(base);
-  const t = new Set(theirs);
-  const out = mine.filter((l) => !(b.has(l) && !t.has(l)));
-  theirs.forEach((l, i) => {
-    if (out.includes(l) || b.has(l)) return;
-    // after the closest line above it (in the app's order) that is already there,
-    // else before the closest one below it, else at the end
-    for (let j = i - 1; j >= 0; j--) {
-      const at = out.lastIndexOf(theirs[j]);
-      if (at >= 0) return void out.splice(at + 1, 0, l);
-    }
-    for (let j = i + 1; j < theirs.length; j++) {
-      const at = out.indexOf(theirs[j]);
-      if (at >= 0) return void out.splice(at, 0, l);
-    }
-    out.push(l);
-  });
-  return out;
-}
-
-/** The merged block text, parts in the app's order; parts the writer made themselves keep their place at the end. */
-function mergeBlock(baseText, mineText, theirsText) {
-  const base = new Map(parts(baseText).map((p) => [p.key, p]));
-  const mine = parts(mineText);
-  const theirs = new Map(parts(theirsText).map((p) => [p.key, p]));
-  const keys = [...new Set([...mine.map((p) => p.key), ...theirs.keys()])];
-  const rank = (k) => (ORDER.includes(k) ? ORDER.indexOf(k) : ORDER.length);
-  keys.sort((a, b) => rank(a) - rank(b));
-  const mineBy = new Map(mine.map((p) => [p.key, p]));
-  const out = [];
-  for (const k of keys) {
-    const m = mineBy.get(k);
-    const t = theirs.get(k);
-    const items = mergeItems(base.get(k)?.items || [], m?.items || [], t?.items || []);
-    if (!items.length) continue;
-    const head = m?.head ?? t?.head ?? '';
-    out.push([head, ...items].filter((l, i) => i > 0 || l).join('\n'));
-  }
-  return out.join('\n\n');
-}
+// lines are compared without the spaces around them; a "stem" also ignores the numbers in it
+const key = (l) => l.trim().replace(/\s+/g, ' ');
+const stem = (l) => key(l).replace(/[\d,.]+/g, '#');
 
 /**
- * Puts the day's block into `text`. The first time it is added at the end under a header with
- * the time. Pressing again only adds and refreshes what the app wrote: what the writer typed or
- * edited in the block stays, and what they deleted stays deleted. `base` is the block the app
- * wrote last time (null when unknown: then nothing already there is taken out).
+ * Brings the day's work into `text`, line by line, wherever it is on the page: the writer may move
+ * lines, rename the headings or write around them, and nothing is pulled in twice.
+ * - a line from the app that is already somewhere in the text is left where it is;
+ * - a line the app offered last time (`base`) and the writer deleted does not come back, nor does
+ *   the same line with only its numbers changed ("รับใบ Inv เข้าระบบ 5 ใบ" -> "6 ใบ");
+ * - a line the app wrote last time, untouched and no longer true, goes ("… ก — ยังไม่เสร็จ");
+ * - a new line goes next to its neighbour from the same part, else under its heading, else its part
+ *   is added before the next part that is there, else at the end under "งานจากระบบ (อัปเดต …)".
+ * `base` is the block the app wrote last time (null when unknown: then nothing is taken out).
  * Returns { text, block, status: 'added' | 'updated' | 'same' | 'empty' }; keep `block` as the next base.
  */
 export function mergeDraft(text, draft, time, base = null) {
   if (!draft.trim()) return { text, block: draft, status: 'empty' };
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const at = findBlock(lines);
-  if (!at) {
-    const body = text.replace(/\s+$/, '');
-    return { text: `${body ? `${body}\n\n` : ''}${header(time)}\n${draft}`, block: draft, status: 'added' };
+  let lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  if (lines.length === 1 && !lines[0].trim()) lines = [];
+  const theirs = parts(draft);
+  const now = new Set(theirs.flatMap((p) => p.items).map(key));
+  const before = new Set(parts(base ?? '').flatMap((p) => p.items).map(key));
+  const had = new Set(lines.map(key));
+  const fromApp = [...now, ...before].some((k) => had.has(k)) || lines.some((l) => HEADER.test(l.trim()));
+  // what the writer took out of what the app offered last time
+  const deleted = new Set([...before].filter((k) => !had.has(k)).map(stem));
+  let changed = false;
+
+  // 1. the app's own lines that are no longer true; a heading of the app's left with nothing under it goes too
+  const stale = (l) => before.has(key(l)) && !now.has(key(l));
+  const drop = new Set(lines.flatMap((l, i) => (stale(l) ? [i] : [])));
+  if (drop.size) {
+    changed = true;
+    const stillHeads = new Set(theirs.map((p) => key(p.head)));
+    lines.forEach((l, i) => {
+      if (!HEADS.includes(l.trim()) || stillHeads.has(key(l))) return;
+      let j = i + 1;
+      let all = j < lines.length && !!lines[j].trim();
+      for (; j < lines.length && lines[j].trim(); j++) if (!drop.has(j)) all = false;
+      if (!all) return;
+      drop.add(i);
+      if (j < lines.length) drop.add(j); // the blank line after it
+      else if (i > 0 && !lines[i - 1].trim()) drop.add(i - 1);
+    });
+    lines = lines.filter((_, i) => !drop.has(i));
   }
-  const hadHeader = HEADER.test(lines[at.start].trim());
-  const old = lines.slice(hadHeader ? at.start + 1 : at.start, at.end + 1).join('\n').trim();
-  const merged = mergeBlock(base ?? '', old, draft);
-  if (merged === old) return { text, block: draft, status: 'same' };
-  const next = [...lines.slice(0, at.start), header(time), ...merged.split('\n'), ...lines.slice(at.end + 1)];
-  return { text: next.join('\n'), block: draft, status: 'updated' };
+
+  // 2. new lines, next to where they belong
+  const has = (l) => lines.some((x) => key(x) === key(l));
+  const lastIndex = (l) => lines.findLastIndex((x) => key(x) === key(l));
+  const paraEnd = (i) => {
+    while (i + 1 < lines.length && lines[i + 1].trim()) i++;
+    return i;
+  };
+  const newParts = [];
+  for (const p of theirs) {
+    const fresh = [];
+    p.items.forEach((l, i) => {
+      if (has(l) || before.has(key(l)) || deleted.has(stem(l))) return;
+      changed = true;
+      for (let j = i - 1; j >= 0; j--) {
+        const at = lastIndex(p.items[j]);
+        if (at >= 0) return void lines.splice(at + 1, 0, l);
+      }
+      for (let j = i + 1; j < p.items.length; j++) {
+        const at = lines.findIndex((x) => key(x) === key(p.items[j]));
+        if (at >= 0) return void lines.splice(at, 0, l);
+      }
+      const h = p.head ? lines.findIndex((x) => key(x) === key(p.head)) : -1;
+      if (h >= 0) return void lines.splice(paraEnd(h) + 1, 0, l);
+      fresh.push(l);
+    });
+    if (fresh.length) newParts.push({ ...p, items: fresh });
+  }
+  let added = false;
+  for (const p of newParts) {
+    const block = [p.head, ...p.items].filter(Boolean);
+    // before the first heading of a later part that is in the text
+    const at = lines.findIndex((x) => HEADS.includes(x.trim()) && rank(x.trim()) > rank(p.key));
+    if (at >= 0 && fromApp) {
+      lines.splice(at, 0, ...block, '');
+      continue;
+    }
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    const head = !added && !lines.some((l) => HEADER.test(l.trim())) ? [header(time)] : [];
+    lines.push(...(lines.length ? [''] : []), ...head, ...block);
+    added = true;
+  }
+
+  if (!changed) return { text, block: draft, status: 'same' };
+  lines = lines.map((l) => (HEADER.test(l.trim()) ? header(time) : l));
+  return { text: lines.join('\n'), block: draft, status: fromApp ? 'updated' : 'added' };
 }
 
 /** What goes to ChatGPT: the ask, then the summary. */

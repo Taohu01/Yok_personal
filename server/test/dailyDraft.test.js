@@ -64,10 +64,10 @@ test('nothing changes when the block already says the same', () => {
   assert.equal(mergeDraft('', '', '12:00').status, 'empty');
 });
 
-test('a block pulled before headers existed is updated in place', () => {
+test('a block pulled before headers existed is updated in place, and an emptied heading goes', () => {
   const base = 'งานที่ทำ\n- … ก — ยังไม่เสร็จ\n\nงานค้าง / ต้องตามต่อ\n- ข';
   const r = mergeDraft(base, 'งานที่ทำ\n- ✓ ก', '18:00', base);
-  assert.equal(r.text, 'งานจากระบบ (อัปเดต 18:00)\nงานที่ทำ\n- ✓ ก');
+  assert.equal(r.text, 'งานที่ทำ\n- ✓ ก');
 });
 
 test('the ChatGPT prompt carries the summary', () => {
@@ -107,4 +107,18 @@ test('the draft lists purchases and invoices still waiting for a tracking number
   assert.equal(d, 'สั่งซื้อ\n- TEST PHONE 8/256 × 3 (สาขาสมมติ) — ซัพ ก\n\nส่งสินค้า\n- รับใบ Inv เข้าระบบ 2 ใบ\n- สาขา ข (2 ใบ Inv) — รอเลขพัสดุ');
   const r = mergeDraft(`งานจากระบบ (อัปเดต 09:00)\nส่งสินค้า\n- รับใบ Inv เข้าระบบ 2 ใบ`, d, '18:00', 'ส่งสินค้า\n- รับใบ Inv เข้าระบบ 2 ใบ');
   assert.equal(r.text, `งานจากระบบ (อัปเดต 18:00)\n${d}`);
+});
+
+test('a block the writer rewrote (headings renamed, header gone) is not pulled in twice', () => {
+  const base = 'สั่งซื้อ\n- PHONE A × 5 (สาขา ก) — ซัพ ก\n\nส่งสินค้า\n- รับใบ Inv เข้าระบบ 5 ใบ\n- สาขา ข (1 ใบ Inv) — รอเลขพัสดุ\n\nงานค้าง / ต้องตามต่อ\n- งาน ค (กำหนด 25 ธ.ค. 69)\n- งาน ง';
+  // renamed สั่งซื้อ, deleted the invoice count and งาน ค, added lines of their own
+  const mine = 'งานจัดซื้อ\n- ตั้งเบิกของซัพ\n\nงานจัดซื้อและสั่งซื้อ\n- PHONE A × 5 (สาขา ก) — ซัพ ก\n\nส่งสินค้า\n- สาขา ข (1 ใบ Inv) — รอเลขพัสดุ\n\nงานค้าง / ต้องตามต่อ\n- งาน ง';
+  const now = 'งานที่ทำ\n- … งาน จ — ยังไม่เสร็จ\n\nสั่งซื้อ\n- PHONE A × 5 (สาขา ก) — ซัพ ก\n- PHONE B × 2 (สาขา ก) — ซัพ ก\n\nส่งสินค้า\n- รับใบ Inv เข้าระบบ 6 ใบ\n- สาขา ข (1 ใบ Inv) — เลขพัสดุ 800000000001 [กำลังส่ง]\n\nงานค้าง / ต้องตามต่อ\n- งาน ค (กำหนด 25 ธ.ค. 69)\n- งาน ง';
+  const r = mergeDraft(mine, now, '19:00', base);
+  assert.equal(
+    r.text,
+    'งานจัดซื้อ\n- ตั้งเบิกของซัพ\n\nงานจัดซื้อและสั่งซื้อ\n- PHONE A × 5 (สาขา ก) — ซัพ ก\n- PHONE B × 2 (สาขา ก) — ซัพ ก\n\nงานที่ทำ\n- … งาน จ — ยังไม่เสร็จ\n\nส่งสินค้า\n- สาขา ข (1 ใบ Inv) — เลขพัสดุ 800000000001 [กำลังส่ง]\n\nงานค้าง / ต้องตามต่อ\n- งาน ง',
+  );
+  // pressing again right away changes nothing
+  assert.equal(mergeDraft(r.text, now, '19:05', r.block).status, 'same');
 });

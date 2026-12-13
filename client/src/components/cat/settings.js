@@ -5,6 +5,8 @@ const KEY = 'yok.cat';
 const DEFAULTS = {
   on: true,
   palette: 'orange tabby',
+  two: true, // a second cat walks with the first
+  palette2: 'gray',
   sound: true,
   stretch: 50, // minutes between stretch reminders; 0 = off
   pomo: '25/5', // focus/rest minutes

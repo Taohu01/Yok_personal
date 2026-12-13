@@ -50,6 +50,17 @@ export const api = {
   updateDebtNote: (id, note) => request(`/api/debt-notes/${id}`, { method: 'PATCH', body: JSON.stringify(note) }),
   deleteDebtNote: (id) => request(`/api/debt-notes/${id}`, { method: 'DELETE' }),
 
+  // ปิดเคส
+  closedCases: () => request('/api/closed-cases'),
+  readClosedCases: (files) => {
+    const fd = new FormData();
+    for (const f of [].concat(files)) fd.append('files', f);
+    return request('/api/closed-cases/read', { method: 'POST', body: fd });
+  },
+  addClosedCases: (cases) => request('/api/closed-cases', { method: 'POST', body: JSON.stringify({ cases }) }),
+  updateClosedCase: (id, patch) => request(`/api/closed-cases/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteClosedCase: (id) => request(`/api/closed-cases/${id}`, { method: 'DELETE' }),
+
   // ใบสั่งซื้อ
   branches: () => request('/api/branches'),
   addBranch: (b) => request('/api/branches', { method: 'POST', body: JSON.stringify(b) }),

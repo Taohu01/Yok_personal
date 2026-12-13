@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   CircleDashed,
@@ -647,11 +648,25 @@ function PrintImeis({ items, title }) {
 function ImportHistory({ imports, selectedId, onSelect, onDeleted }) {
   const { toast, reloadImports } = useStore();
   const [confirm, setConfirm] = useState(null);
+  // folded by default: only the file being looked at (or the newest) shows
+  const [open, setOpen] = useState(false);
+  const current = imports.find((imp) => imp.id === selectedId) || imports[0];
+  const shown = open ? imports : current ? [current] : [];
   return (
     <section aria-label="ประวัติการนำเข้า">
-      <h2 className="mb-2.5 font-stamp text-[17px] font-bold text-cover-deep">ประวัติการนำเข้า</h2>
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <h2 className="font-stamp text-[17px] font-bold text-cover-deep">
+          ประวัติการนำเข้า <span className="num text-[14px] font-normal text-mute">{num(imports.length)} ไฟล์</span>
+        </h2>
+        {imports.length > 1 && (
+          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="btn btn-ghost min-h-8 gap-1 px-2 py-1 text-[13px]">
+            {open ? 'ย่อ' : 'ดูทั้งหมด'}
+            <ChevronDown size={15} className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />
+          </button>
+        )}
+      </div>
       <ul className="grid gap-2">
-        {imports.map((imp) => {
+        {shown.map((imp) => {
           const Icon = FILE_ICON[imp.file_type] || FileText;
           const active = imp.id === selectedId;
           return (
