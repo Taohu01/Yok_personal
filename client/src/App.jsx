@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { createElement, useEffect, useRef, useState } from 'react';
-import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive, PawPrint, NotebookText, HandCoins, ClipboardList, FolderCheck } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, NotebookPen, Boxes, ReceiptText, RefreshCw, Truck, House, HardDrive, PawPrint, NotebookText, HandCoins, ClipboardList } from 'lucide-react';
 import { StoreProvider, useStore } from './lib/store.jsx';
 import { thaiShort, todayISO } from './lib/thai.js';
 import CardsPage from './pages/Cards.jsx';
@@ -214,7 +214,6 @@ function Shell() {
           <NavItem to="/sales" icon={ReceiptText} label="สรุปยอดรายวัน" short="ยอดขาย" count={salesToday?.bills || null} />
           <NavItem to="/tracking" icon={Truck} label="ติดตามสินค้า" short="ติดตาม" />
           <NavItem to="/debts" icon={HandCoins} label="ติดตามทวงหนี้" short="ทวงหนี้" />
-          <NavItem to="/closed" icon={FolderCheck} label="ปิดเคส" short="ปิดเคส" />
           <NavItem to="/daily" icon={NotebookText} label="สรุปงานรายวัน" short="สรุปงาน" alert={daily === 'due' ? { count: '!', title: 'วันนี้ยังไม่ได้เขียนสรุปงาน' } : null} />
         </nav>
         <div className="mx-4 mt-auto mb-3 hidden lg:block">
