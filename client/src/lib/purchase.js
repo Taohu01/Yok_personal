@@ -5,12 +5,12 @@ export const NO_SUPPLIER = 'ไม่ระบุซัพ';
 export const OFFICE = 'ออฟฟิศ';
 const key = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 
-/** "สาขาที่จัดซื้อ": a franchise buys in its own name; every other branch buys through the office. */
-export const buyerOf = (branch) => (branch?.kind === 'franchise' ? branch.name : OFFICE);
+/** "สาขาที่จัดซื้อ": the branch that asked for it (the office when the office asked). */
+export const buyerOf = (branch) => branch?.name || OFFICE;
 
 /**
- * The day's lines -> one group per supplier. Inside, one row per product + colour + buying branch
- * (ออฟฟิศ or a franchise), with its total, the line ids under it and the branches that asked:
+ * The day's lines -> one group per supplier. Inside, one row per product + colour + branch that
+ * asked (สาขาที่จัดซื้อ), with its total, the line ids under it and the branches that asked:
  * [{ supplier, qty, items: [{ product, color, buyer, qty, ids, approver, mixed, notes, branches: [{ id, code, name, qty }] }] }].
  * Same name in another case or spacing counts as one. Lines without a supplier come last.
  */
@@ -22,9 +22,11 @@ export function bySupplier(lines, branches) {
     const b = byId.get(l.branch_id) || { id: l.branch_id, code: '', name: 'สาขาที่ลบไปแล้ว', kind: 'branch' };
     const buyer = buyerOf(b);
     const sk = key(l.supplier);
-    const g = groups.get(sk) || { supplier: String(l.supplier ?? '').trim(), qty: 0, items: new Map() };
+    const g = groups.get(sk) || { supplier: String(l.supplier ?? '').trim(), qty: 0, items: new Map(), names: new Map() };
+    // the same product for several branches is written one way on the sheet (as first entered)
+    if (!g.names.has(key(l.product))) g.names.set(key(l.product), l.product.trim());
     const ik = [key(l.product), key(l.color), buyer].join('|');
-    const it = g.items.get(ik) || { product: l.product.trim(), color: String(l.color ?? '').trim(), buyer, qty: 0, ids: [], approvers: new Set(), notes: [], branches: new Map() };
+    const it = g.items.get(ik) || { product: g.names.get(key(l.product)), color: String(l.color ?? '').trim(), buyer, rank: order.get(b.id) ?? Infinity, qty: 0, ids: [], approvers: new Set(), notes: [], branches: new Map() };
     it.qty += l.qty;
     g.qty += l.qty;
     it.ids.push(l.id);
@@ -37,7 +39,7 @@ export function bySupplier(lines, branches) {
     groups.set(sk, g);
   }
   return [...groups.values()]
-    .map((g) => ({
+    .map(({ names, ...g }) => ({
       ...g,
       items: [...g.items.values()]
         .map(({ approvers, ...it }) => ({
@@ -46,7 +48,7 @@ export function bySupplier(lines, branches) {
           mixed: approvers.size > 1,
           branches: [...it.branches.values()].sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9)),
         }))
-        .sort((a, b) => a.product.localeCompare(b.product, 'th') || a.color.localeCompare(b.color, 'th') || (a.buyer === OFFICE ? -1 : b.buyer === OFFICE ? 1 : a.buyer.localeCompare(b.buyer, 'th'))),
+        .sort((a, b) => a.product.localeCompare(b.product, 'th') || a.color.localeCompare(b.color, 'th') || a.rank - b.rank || a.buyer.localeCompare(b.buyer, 'th')),
     }))
     .sort((a, b) => (!a.supplier ? 1 : !b.supplier ? -1 : a.supplier.localeCompare(b.supplier, 'th')));
 }

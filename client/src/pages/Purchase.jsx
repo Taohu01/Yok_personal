@@ -265,8 +265,29 @@ function PoSetup({ settings, onSaved }) {
 // ---------------------------------------------------------------- the page
 export default function PurchasePage() {
   const { toast } = useStore();
-  const today = todayISO();
+  const [today, setToday] = useState(todayISO);
   const [date, setDate] = useState(today);
+  // the page can stay open for days: when the day turns over, a page still on
+  // the old "today" moves to the new one, so new orders are not filed under it
+  const todayRef = useRef(today);
+  useEffect(() => {
+    const roll = () => {
+      const now = todayISO();
+      const was = todayRef.current;
+      if (now === was) return;
+      todayRef.current = now;
+      setToday(now);
+      setDate((d) => (d === was ? now : d));
+    };
+    const id = setInterval(roll, 60_000);
+    window.addEventListener('focus', roll);
+    document.addEventListener('visibilitychange', roll);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', roll);
+      document.removeEventListener('visibilitychange', roll);
+    };
+  }, []);
   const [data, setData] = useState(null);
   const [view, setView] = useState(() => (new URLSearchParams(window.location.search).get('view') === 'supplier' ? 'supplier' : 'branch'));
   const [picked, setPicked] = useState(null);
@@ -498,6 +519,14 @@ export default function PurchasePage() {
                 </tbody>
               </table>
               {!lines.length && <p className="px-5 py-4 text-mute">พิมพ์สินค้าที่ {branch.name} สั่งในแถวล่าง แล้วกด Enter</p>}
+              {date !== today && (
+                <p className="mx-5 mt-3 rounded-lg bg-gold-soft px-3 py-2 text-[14px] text-ink" role="status">
+                  กำลังจดลงใบสั่งวันที่ {thaiShort(date)} ไม่ใช่วันนี้ —{' '}
+                  <button type="button" className="font-semibold underline" onClick={() => setDate(today)}>
+                    ไปวันนี้
+                  </button>
+                </p>
+              )}
               <AddLine key={branch.id} products={data.products} items={pickItems} suppliers={data.suppliers} stock={stock.items} onAdd={(v) => act(() => api.addPurchaseLine({ date, branch_id: branch.id, ...v }))} />
             </section>
           ) : (

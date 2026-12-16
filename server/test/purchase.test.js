@@ -37,20 +37,21 @@ test('lines for a day, then grouped by supplier with branch breakdown', () => {
 
   const g = bySupplier(day.lines, day.branches);
   assert.deepEqual(g.map((x) => x.supplier), ['ซัพทดสอบ', 'ซัพอีกเจ้า', '']);
-  const phone = g[0].items[0];
-  assert.equal(phone.qty, 3);
-  assert.deepEqual(phone.branches.map((b) => [b.code, b.qty]), [['กข', 2], ['', 1]]);
-  assert.deepEqual(phone.notes, ['สาขาทดสอบสอง: สีดำ']);
+  // one row per branch that asked: สาขาที่จัดซื้อ is that branch
+  const row = (grp, name) => grp.items.find((it) => it.buyer === name);
+  assert.equal(g[0].items.length, 2);
+  assert.equal(row(g[0], one.name).qty, 2);
+  assert.deepEqual(row(g[0], one.name).branches.map((b) => [b.code, b.qty]), [['กข', 2]]);
+  assert.equal(row(g[0], two.name).qty, 1);
+  assert.deepEqual(row(g[0], two.name).notes, ['สาขาทดสอบสอง: สีดำ']);
   assert.equal(g[1].qty, 4);
-  assert.equal(phone.buyer, OFFICE);
-  // a franchise buys in its own name
-  assert.equal(g[2].items[0].buyer, listBranches()[3].name);
+  assert.equal(g[2].items[0].buyer, three.name);
 
   const text = supplierText(g[0], D);
   assert.match(text, /^ใบสั่งซื้อ ซัพทดสอบ\nวันที่ 14 มีนาคม 2573/);
-  assert.match(text, /1\. โทรศัพท์ A 128GB × 3\n/);
+  assert.ok(text.includes(`โทรศัพท์ A 128GB × 2 (${one.name})`) && text.includes(`โทรศัพท์ A 128GB × 1 (${two.name})`));
   assert.match(supplierText(g[2], D), /ฟิล์มกันรอย × 5 \(สาขาทดสอบสาม\)/);
-  assert.match(text, /รวม 1 รายการ · 3 ชิ้น$/);
+  assert.match(text, /รวม 2 รายการ · 3 ชิ้น$/);
   assert.match(supplierText(g[2], D), new RegExp(`^ใบสั่งซื้อ ${NO_SUPPLIER}`));
 });
 
@@ -72,7 +73,7 @@ test('bad lines are refused', () => {
   assert.throws(() => addLine({ date: D, branch_id: 9999, product: 'ก' }), /ไม่พบสาขา/);
 });
 
-test('colour splits a row; franchise and office never merge; approver per row', () => {
+test('colour and branch split a row; approver per row', () => {
   const [, one, two, three] = listBranches();
   const E = '2030-04-01';
   const a = addLine({ date: E, branch_id: one.id, product: 'รุ่นทดสอบ', color: 'ดำ', qty: 1, supplier: 'ซัพ ก' });
@@ -80,14 +81,22 @@ test('colour splits a row; franchise and office never merge; approver per row', 
   addLine({ date: E, branch_id: two.id, product: 'รุ่นทดสอบ', color: 'ขาว', qty: 1, supplier: 'ซัพ ก' });
   addLine({ date: E, branch_id: three.id, product: 'รุ่นทดสอบ', color: 'ดำ', qty: 4, supplier: 'ซัพ ก' });
   let [g] = bySupplier(dayOrders(E).lines, listBranches());
-  assert.deepEqual(g.items.map((it) => [it.color, it.buyer, it.qty]), [['ขาว', OFFICE, 1], ['ดำ', OFFICE, 3], ['ดำ', three.name, 4]]);
+  const rows = (x) => Object.fromEntries(x.items.map((it) => [`${it.color}|${it.buyer}`, it]));
+  let r = rows(g);
+  assert.equal(g.items.length, 4);
+  assert.deepEqual([r[`ขาว|${two.name}`].qty, r[`ดำ|${one.name}`].qty, r[`ดำ|${two.name}`].qty, r[`ดำ|${three.name}`].qty], [1, 1, 2, 4]);
+  // two lines of one branch on one row: approving one leaves the row mixed
+  const b = addLine({ date: E, branch_id: one.id, product: 'รุ่นทดสอบ', color: 'ดำ', qty: 1, supplier: 'ซัพ ก' });
   assert.deepEqual(approveLines([a.id], 'ผู้อนุมัติ 1'), { updated: 1 });
   [g] = bySupplier(dayOrders(E).lines, listBranches());
-  assert.equal(g.items[1].mixed, true);
-  approveLines(g.items[1].ids, 'ผู้อนุมัติ 2');
+  r = rows(g);
+  assert.equal(r[`ดำ|${one.name}`].mixed, true);
+  approveLines(r[`ดำ|${one.name}`].ids, 'ผู้อนุมัติ 2');
   [g] = bySupplier(dayOrders(E).lines, listBranches());
-  assert.equal(g.items[1].approver, 'ผู้อนุมัติ 2');
-  assert.equal(g.items[1].mixed, false);
+  r = rows(g);
+  assert.equal(r[`ดำ|${one.name}`].approver, 'ผู้อนุมัติ 2');
+  assert.equal(r[`ดำ|${one.name}`].mixed, false);
+  assert.ok(b.id);
 });
 
 test('buyer and approver names are settings, not code', () => {
