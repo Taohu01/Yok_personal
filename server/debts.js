@@ -23,11 +23,11 @@ export function readDebtFile(filename, buf) {
 }
 
 /**
- * Upserts every row by contract number. A case whose status appears in this file but which
- * is not in it any more is marked in_latest = 0 (it left the list in the POS: paid, closed…).
- * Cases with other statuses are left alone, so a file of one status does not hide the rest.
+ * Upserts every row by contract number. Every case that is not in this file (nor in `keep`:
+ * the other files picked with it) is marked in_latest = 0, whatever its status: the page
+ * shows only what the newest import holds. Notes and ต้องล็อกเครื่อง stay with the case.
  */
-export function importDebts(filename, parsed) {
+export function importDebts(filename, parsed, keep = []) {
   const has = db.prepare('SELECT id FROM debts WHERE contract_no = ?');
   let added = 0;
   let gone = 0;
@@ -48,17 +48,15 @@ export function importDebts(filename, parsed) {
         );
       }
     }
-    const statuses = [...new Set(parsed.rows.map((r) => r.status).filter(Boolean))];
-    if (statuses.length) {
-      const inFile = parsed.rows.map((r) => r.contract_no);
+    if (parsed.rows.length) {
+      const inFile = [...new Set([...parsed.rows.map((r) => r.contract_no), ...keep])];
       gone = Number(
         db
           .prepare(
             `UPDATE debts SET in_latest = 0, updated_at = datetime('now','localtime')
-             WHERE in_latest = 1 AND status IN (${statuses.map(() => '?').join(',')})
-               AND contract_no NOT IN (${inFile.map(() => '?').join(',')})`,
+             WHERE in_latest = 1 AND contract_no NOT IN (${inFile.map(() => '?').join(',')})`,
           )
-          .run(...statuses, ...inFile).changes,
+          .run(...inFile).changes,
       );
     }
     db.prepare('INSERT INTO debt_imports (filename, printed, shop, rows, added, gone) VALUES (?,?,?,?,?,?)').run(filename, parsed.printed, parsed.shop || '', parsed.rows.length, added, gone);
@@ -91,8 +89,20 @@ export function listDebts(today = todayISO()) {
   return db
     .prepare('SELECT * FROM debts ORDER BY in_latest DESC, overdue_since ASC, name')
     .all()
-    .map((d) => ({ ...d, in_latest: Boolean(d.in_latest), late: daysLate(d, today), notes: byDebt.get(d.id) || [] }));
+    .map((d) => ({ ...d, in_latest: Boolean(d.in_latest), must_lock: Boolean(d.must_lock), returned: Boolean(d.returned), late: daysLate(d, today), notes: byDebt.get(d.id) || [] }));
 }
+
+/** The marks set by hand on a case (an import never touches them). */
+export const FLAGS = ['must_lock', 'returned'];
+
+/** One mark on or off: ต้องล็อกเครื่อง (must_lock) · รับเครื่องคืนแล้ว (returned). */
+export function setFlag(id, flag, on) {
+  if (!FLAGS.includes(flag)) throw Object.assign(new Error('ไม่รู้จักปุ่มนี้'), { status: 400 });
+  const r = db.prepare(`UPDATE debts SET ${flag} = ? WHERE id = ?`).run(on ? 1 : 0, Number(id));
+  if (!r.changes) throw Object.assign(new Error('ไม่พบลูกค้ารายนี้'), { status: 404 });
+  return { id: Number(id), [flag]: !!on };
+}
+export const setMustLock = (id, on) => setFlag(id, 'must_lock', on);
 
 function noteIn({ body, date } = {}) {
   const text = String(body ?? '').replace(/\r\n/g, '\n').trim().slice(0, MAX_NOTE);
@@ -154,9 +164,21 @@ export function debtRoutes(app, upload) {
           throw new Error(files.length > 1 ? `${name}: ${e.message}` : e.message);
         }
       });
-      res.json({ results: parsed.map((p) => importDebts(p.name, p.data)) });
+      // files picked together count as one list
+      const all = parsed.flatMap((p) => p.data.rows.map((r) => r.contract_no));
+      res.json({ results: parsed.map((p) => importDebts(p.name, p.data, all)) });
     } catch (e) {
       fail(res, 400, e.message);
+    }
+  });
+
+  app.patch('/api/debts/:id', (req, res) => {
+    try {
+      const flag = FLAGS.find((f) => req.body?.[f] !== undefined);
+      if (!flag) return fail(res, 400, 'ไม่มีอะไรให้แก้');
+      res.json(setFlag(req.params.id, flag, req.body[flag] === true));
+    } catch (e) {
+      fail(res, e.status || 400, e.message);
     }
   });
 

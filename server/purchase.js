@@ -71,7 +71,16 @@ export function removeBranch(id) {
 }
 
 // ---------------------------------------------------------------- order lines
-function lineIn({ product, qty, supplier, note, color, approver } = {}, partial = false) {
+/** ราคาส่ง per piece: '' / null clears it; "4,590" and "฿4590" read as 4590. */
+function priceIn(v) {
+  const s = String(v ?? '').replace(/[,\s฿]|บาท/g, '');
+  if (!s) return null;
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0 || n > 10_000_000) throw err('ราคาต้องเป็นตัวเลข 0 ขึ้นไป');
+  return Math.round(n * 100) / 100;
+}
+
+function lineIn({ product, qty, supplier, note, color, approver, price } = {}, partial = false) {
   const out = {};
   if (!partial || product !== undefined) {
     out.product = clean(product, 160);
@@ -85,6 +94,7 @@ function lineIn({ product, qty, supplier, note, color, approver } = {}, partial 
   if (!partial || note !== undefined) out.note = clean(note, 200);
   if (!partial || color !== undefined) out.color = clean(color, 60);
   if (!partial || approver !== undefined) out.approver = clean(approver, 60);
+  if (!partial || price !== undefined) out.price = priceIn(price);
   return out;
 }
 
@@ -93,7 +103,7 @@ export function addLine({ date, branch_id, ...rest } = {}) {
   if (!db.prepare('SELECT 1 FROM branches WHERE id = ?').get(Number(branch_id))) throw err('ไม่พบสาขานี้', 404);
   const l = lineIn(rest);
   const id = Number(
-    db.prepare('INSERT INTO po_lines (order_date, branch_id, product, qty, supplier, note, color, approver) VALUES (?,?,?,?,?,?,?,?)').run(date, Number(branch_id), l.product, l.qty, l.supplier, l.note, l.color, l.approver).lastInsertRowid,
+    db.prepare('INSERT INTO po_lines (order_date, branch_id, product, qty, supplier, note, color, approver, price) VALUES (?,?,?,?,?,?,?,?,?)').run(date, Number(branch_id), l.product, l.qty, l.supplier, l.note, l.color, l.approver, l.price).lastInsertRowid,
   );
   return db.prepare('SELECT * FROM po_lines WHERE id = ?').get(id);
 }
@@ -194,9 +204,10 @@ export function purchaseRoutes(app) {
     const date = req.query.date || todayISO();
     if (!isDate(date)) throw err('วันที่ไม่ถูกต้อง');
     const supplier = String(req.query.supplier ?? '');
-    const qs = new URLSearchParams({ date, ...(req.query.supplier !== undefined ? { supplier } : {}) }).toString();
-    const buf = await capture(`http://127.0.0.1:${req.socket.localPort}/purchase/report?${qs}`, fmt, { width: 800 });
-    const name = `ใบสั่งซื้อ-${req.query.supplier !== undefined ? supplier || 'ไม่ระบุซัพ' : 'ทุกซัพ'}-${date}.${fmt}`;
+    const sheet = req.query.sheet === 'supplier' ? 'supplier' : 'approve';
+    const qs = new URLSearchParams({ date, sheet, ...(req.query.supplier !== undefined ? { supplier } : {}) }).toString();
+    const buf = await capture(`http://127.0.0.1:${req.socket.localPort}/purchase/report?${qs}`, fmt, { width: 960 });
+    const name = `ใบสั่งซื้อ-${sheet === 'supplier' ? 'ส่งซัพ' : 'ขออนุมัติ'}-${req.query.supplier !== undefined ? supplier || 'ไม่ระบุซัพ' : 'ทุกซัพ'}-${date}.${fmt}`;
     res.setHeader('Content-Type', fmt === 'png' ? 'image/png' : 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="purchase.${fmt}"; filename*=UTF-8''${encodeURIComponent(name)}`);
     res.send(buf);

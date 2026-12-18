@@ -331,10 +331,17 @@ if (!stockCols.includes('brand')) db.exec("ALTER TABLE supplier_stock ADD COLUMN
 const poCols = db.prepare('PRAGMA table_info(po_lines)').all().map((c) => c.name);
 if (!poCols.includes('color')) db.exec("ALTER TABLE po_lines ADD COLUMN color TEXT NOT NULL DEFAULT ''");
 if (!poCols.includes('approver')) db.exec("ALTER TABLE po_lines ADD COLUMN approver TEXT NOT NULL DEFAULT ''");
+// ราคาส่ง per piece (null = not known yet)
+if (!poCols.includes('price')) db.exec('ALTER TABLE po_lines ADD COLUMN price REAL');
 
 // ติดตามทวงหนี้: the shop line at the top of the register ("ร้าน · ออฟฟิศ"), shown on the report
 const debtImportCols = db.prepare('PRAGMA table_info(debt_imports)').all().map((c) => c.name);
 if (!debtImportCols.includes('shop')) db.exec("ALTER TABLE debt_imports ADD COLUMN shop TEXT NOT NULL DEFAULT ''");
+// ต้องล็อกเครื่อง: marked by hand on a case; an import never touches it
+const debtCols = db.prepare('PRAGMA table_info(debts)').all().map((c) => c.name);
+if (!debtCols.includes('must_lock')) db.exec('ALTER TABLE debts ADD COLUMN must_lock INTEGER NOT NULL DEFAULT 0');
+// รับเครื่องคืนแล้ว: also marked by hand
+if (!debtCols.includes('returned')) db.exec('ALTER TABLE debts ADD COLUMN returned INTEGER NOT NULL DEFAULT 0');
 
 /** Uploaded receipts and slips live here (data/ is not in git). */
 export const filesDir = process.env.YOK_FILES || join(dbPath === ':memory:' ? join(root, 'data') : dirname(dbPath), 'files');

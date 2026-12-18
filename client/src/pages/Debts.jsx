@@ -6,11 +6,14 @@ import { Link } from 'react-router-dom';
 import {
   CalendarClock,
   Check,
+  CircleCheck,
   ChevronDown,
   Copy,
   FileChartColumn,
   FileUp,
   LoaderCircle,
+  Lock,
+  PackageCheck,
   MessageSquareText,
   Pencil,
   Phone,
@@ -31,6 +34,8 @@ import { CHOICES } from '../lib/debtNotes.js';
 
 const ACCEPT = '.xlsx,.xls,.csv';
 const GONE = '__gone';
+const RETURNED = 'รับเครื่องคืนแล้ว';
+const FLAG_LABEL = { must_lock: 'ต้องล็อกเครื่อง', returned: RETURNED };
 
 const baht = (n) => (n === null || n === undefined ? '—' : num(Math.round(n * 100) / 100));
 const date = (iso) => (iso ? thaiShort(iso) : '—');
@@ -293,7 +298,7 @@ function Notes({ debt, onChange }) {
 }
 
 // ------------------------------------------------------------------ one case
-function DebtCard({ d, open, onToggle, onChange, onDelete, onMenu, menuOpen }) {
+function DebtCard({ d, open, onToggle, onChange, onDelete, onMenu, menuOpen, onFlag }) {
   const pct = d.price ? Math.min(100, Math.round(((d.paid || 0) / d.price) * 100)) : null;
   const fines = (d.fine_manual || 0) + (d.fine_late || 0);
   const lastNote = d.notes[0];
@@ -319,9 +324,47 @@ function DebtCard({ d, open, onToggle, onChange, onDelete, onMenu, menuOpen }) {
         <button type="button" onClick={onToggle} aria-expanded={open} className="min-w-0 flex-1 text-left" title={open ? 'ย่อ' : 'ดูทั้งหมด'}>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="truncate text-[17px] font-semibold text-ink">{d.name || 'ไม่มีชื่อ'}</h3>
+            {d.notes.length > 0 && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full bg-sage-soft px-2 py-0.5 text-[12px] font-semibold text-cover-deep"
+                title={`จดโน้ตแล้ว ${d.notes.length} ครั้ง · ล่าสุด ${thaiShort(d.notes[0].note_date)}`}
+              >
+                <CircleCheck size={12} /> ติดต่อแล้ว
+              </span>
+            )}
+            {d.returned && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-ok px-2 py-0.5 text-[12px] font-semibold text-paper">
+                <PackageCheck size={12} /> รับเครื่องคืนแล้ว
+              </span>
+            )}
+            {d.must_lock && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-danger px-2 py-0.5 text-[12px] font-semibold text-paper">
+                <Lock size={12} /> ต้องล็อกเครื่อง
+              </span>
+            )}
             {!d.in_latest && <span className="rounded-full bg-ok-soft px-2 py-0.5 text-[12px] font-semibold text-ok">ไม่อยู่ในไฟล์ล่าสุด</span>}
-            {d.status && d.status !== 'ค้างชำระ' && <span className="rounded-full bg-wash-deep px-2 py-0.5 text-[12px] font-semibold text-mute">{d.status}</span>}
+            {d.status && d.status !== 'ค้างชำระ' && !(d.returned && d.status === RETURNED) && <span className="rounded-full bg-wash-deep px-2 py-0.5 text-[12px] font-semibold text-mute">{d.status}</span>}
           </div>
+        </button>
+        <button
+          type="button"
+          onClick={() => onFlag('returned')}
+          aria-pressed={d.returned}
+          aria-label="รับเครื่องคืนแล้ว"
+          title={d.returned ? 'รับเครื่องคืนแล้ว · กดเพื่อยกเลิก' : 'กดเมื่อรับเครื่องคืนแล้ว'}
+          className={['grid size-8 shrink-0 place-items-center rounded-md', d.returned ? 'bg-ok text-paper' : 'text-faint hover:bg-wash-deep hover:text-ink'].join(' ')}
+        >
+          <PackageCheck size={16} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onFlag('must_lock')}
+          aria-pressed={d.must_lock}
+          aria-label="ต้องล็อกเครื่อง"
+          title={d.must_lock ? 'ต้องล็อกเครื่อง · กดเพื่อยกเลิก' : 'กดถ้ารายนี้ต้องล็อกเครื่อง'}
+          className={['grid size-8 shrink-0 place-items-center rounded-md', d.must_lock ? 'bg-danger text-paper' : 'text-faint hover:bg-wash-deep hover:text-ink'].join(' ')}
+        >
+          <Lock size={16} />
         </button>
         <button
           type="button"
@@ -489,7 +532,7 @@ function MenuItem({ icon: Icon, label, hint, onClick, danger, disabled }) {
 
 const Sep = () => <div role="separator" className="my-1 border-t border-seam-soft" />;
 
-function CardMenu({ menu, open, onClose, onToggle, onDelete, onNoteAdded }) {
+function CardMenu({ menu, open, onClose, onToggle, onDelete, onNoteAdded, onFlag }) {
   const { toast } = useStore();
   const d = menu.debt;
   const box = useRef();
@@ -625,6 +668,8 @@ function CardMenu({ menu, open, onClose, onToggle, onDelete, onNoteAdded }) {
       ) : (
         <>
           <MenuItem icon={MessageSquareText} label="จดโน้ต" hint={d.notes.length ? `มีแล้ว ${d.notes.length}` : ''} onClick={() => setMode('note')} />
+          <MenuItem icon={Lock} label={d.must_lock ? 'ยกเลิก ต้องล็อกเครื่อง' : 'ต้องล็อกเครื่อง'} onClick={() => (onClose(), onFlag('must_lock'))} />
+          <MenuItem icon={PackageCheck} label={d.returned ? 'ยกเลิก รับเครื่องคืนแล้ว' : 'รับเครื่องคืนแล้ว'} onClick={() => (onClose(), onFlag('returned'))} />
           <MenuItem icon={open ? ChevronsDownUp : ChevronsUpDown} label={open ? 'ย่อการ์ด' : 'ขยายดูทั้งหมด'} onClick={() => (onToggle(), onClose())} />
           {menu.selection && <MenuItem icon={Copy} label="คัดลอกข้อความที่เลือก" hint={menu.selection} onClick={() => copy(menu.selection, 'ข้อความ')} />}
           <Sep />
@@ -669,6 +714,7 @@ export default function DebtsPage() {
   const [drag, setDrag] = useState(false);
   const [status, setStatus] = useState('all');
   const [branch, setBranch] = useState('all');
+  const [flagOnly, setFlagOnly] = useState(''); // '' | 'must_lock' | 'returned'
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('late');
   const [open, setOpen] = useState(() => new Set());
@@ -723,6 +769,7 @@ export default function DebtsPage() {
       } else if (!d.in_latest) return false;
       else if (status !== 'all' && (d.status || 'ไม่ระบุ') !== status) return false;
       if (branch !== 'all' && d.branch !== branch) return false;
+      if (flagOnly && !d[flagOnly]) return false;
       if (!needle) return true;
       const hay = [d.name, d.contract_no, d.model, d.branch, d.imei, d.pos_remark, ...d.notes.map((n) => n.body)].join(' ').toLowerCase();
       if (hay.includes(needle)) return true;
@@ -734,7 +781,19 @@ export default function DebtsPage() {
       name: (a, b) => a.name.localeCompare(b.name, 'th'),
     }[sort];
     return [...list].sort(by);
-  }, [cases, status, branch, q, sort]);
+  }, [cases, status, branch, q, sort, flagOnly]);
+  const flagCount = (f) => active.filter((d) => d[f]).length;
+  const setFlag = async (d, flag) => {
+    const on = !d[flag];
+    replace({ ...d, [flag]: on });
+    try {
+      await api.setDebtFlag(d.id, flag, on);
+      toast(`${d.name}: ${on ? '' : 'ยกเลิก '}${FLAG_LABEL[flag]}`, 'ok');
+    } catch (e) {
+      replace(d);
+      toast(e.message, 'error');
+    }
+  };
 
   const toggle = (id) =>
     setOpen((s) => {
@@ -841,6 +900,21 @@ export default function DebtsPage() {
                   ))}
                 </select>
               )}
+              {[
+                ['must_lock', Lock],
+                ['returned', PackageCheck],
+              ].map(([f, Icon]) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setFlagOnly((x) => (x === f ? '' : f))}
+                  aria-pressed={flagOnly === f}
+                  className={['btn min-h-9 gap-1.5 py-1 text-[14px]', flagOnly === f ? 'btn-primary' : 'btn-outline'].join(' ')}
+                  title={`ดูเฉพาะราย${FLAG_LABEL[f]}`}
+                >
+                  <Icon size={15} /> {FLAG_LABEL[f]} <span className="num">{flagCount(f)}</span>
+                </button>
+              ))}
               <select value={sort} onChange={(e) => setSort(e.target.value)} className="field w-auto py-1.5" aria-label="เรียงตาม">
                 {SORTS.map((s) => (
                   <option key={s.value} value={s.value}>
@@ -864,7 +938,7 @@ export default function DebtsPage() {
 
             {status === GONE && (
               <p className="mb-3 rounded-[10px] bg-ok-soft px-4 py-2.5 text-[14px] text-ok">
-                รายที่เคยอยู่ในไฟล์ แต่ไม่อยู่ในไฟล์ล่าสุดที่มีสถานะเดียวกัน · ส่วนใหญ่คือจ่ายแล้วหรือปิดเคสใน POS · โน้ตยังเก็บไว้ครบ
+                รายที่เคยอยู่ในไฟล์เก่า แต่ไม่อยู่ในไฟล์ที่นำเข้าล่าสุด · หน้านี้แสดงเฉพาะรายในไฟล์ล่าสุด · โน้ตยังเก็บไว้ครบ
               </p>
             )}
 
@@ -882,6 +956,7 @@ export default function DebtsPage() {
                     onDelete={() => remove(d)}
                     onMenu={(x, y, selection) => setMenu({ debt: d, x, y, selection })}
                     menuOpen={menu?.debt.id === d.id}
+                    onFlag={(f) => setFlag(d, f)}
                   />
                 ))}
               </div>
@@ -900,6 +975,7 @@ export default function DebtsPage() {
           onClose={closeMenu}
           onToggle={() => toggle(menu.debt.id)}
           onDelete={() => remove(cases.find((c) => c.id === menu.debt.id))}
+          onFlag={(f) => setFlag(cases.find((c) => c.id === menu.debt.id), f)}
           onNoteAdded={(note) =>
             setData((x) => ({
               ...x,

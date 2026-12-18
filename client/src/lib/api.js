@@ -46,6 +46,7 @@ export const api = {
     return request('/api/debts/import', { method: 'POST', body: fd });
   },
   deleteDebt: (id) => request(`/api/debts/${id}`, { method: 'DELETE' }),
+  setDebtFlag: (id, flag, on) => request(`/api/debts/${id}`, { method: 'PATCH', body: JSON.stringify({ [flag]: on }) }),
   addDebtNote: (id, note) => request(`/api/debts/${id}/notes`, { method: 'POST', body: JSON.stringify(note) }),
   updateDebtNote: (id, note) => request(`/api/debt-notes/${id}`, { method: 'PATCH', body: JSON.stringify(note) }),
   deleteDebtNote: (id) => request(`/api/debt-notes/${id}`, { method: 'DELETE' }),

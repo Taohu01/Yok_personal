@@ -421,15 +421,19 @@ export default function TrackingPage() {
     [data, show, needle, invoiceMatch, from, to],
   );
   // the PDF: branches with parcel numbers among the send-outs in view (the search box is not applied)
-  const pdfCount = useMemo(() => withParcels(shipmentsInView(data?.shipments || [], { from, to, show })).length, [data, from, to, show]);
-  async function exportSheet(fmt) {
-    setBusy(fmt);
+  const pdfCount = useMemo(() => withParcels(shipmentsInView(data?.shipments || [], { from, to, show }), { from, to }).length, [data, from, to, show]);
+  // today's send-outs only, whatever is in view (the sheet sent to the branches each day)
+  const todayCount = useMemo(() => withParcels(shipmentsInView(data?.shipments || [], { from: todayISO() }), { from: todayISO() }).length, [data]);
+  async function exportSheet(fmt, day) {
+    setBusy(day ? `${fmt}:today` : fmt);
     try {
-      const qs = new URLSearchParams(byDate ? { from, to } : { show }).toString();
+      const range = day ? { from: day, to: '' } : { from, to };
+      const dated = !!(range.from || range.to);
+      const qs = new URLSearchParams(dated ? range : { show }).toString();
       const res = await fetch(`/api/tracking/report.${fmt}?${qs}`);
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `ส่งออกไม่ได้ (${res.status})`);
       const url = URL.createObjectURL(await res.blob());
-      const name = `เลขพัสดุ-${byDate ? (to && to !== from ? `${from}-ถึง-${to}` : from || `ถึง-${to}`) : todayISO()}.${fmt}`;
+      const name = `เลขพัสดุ-${dated ? (range.to && range.to !== range.from ? `${range.from}-ถึง-${range.to}` : range.from || `ถึง-${range.to}`) : todayISO()}.${fmt}`;
       Object.assign(document.createElement('a'), { href: url, download: name }).click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (e) {
@@ -533,6 +537,18 @@ export default function TrackingPage() {
             {label}
           </button>
         ))}
+        {!(from === todayISO() && !to) && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={!!busy || !todayCount}
+            onClick={() => exportSheet('png', todayISO())}
+            title={todayCount ? `บันทึกเฉพาะรอบส่งวันนี้ ${todayCount} สาขาเป็นรูปภาพ` : 'วันนี้ยังไม่มีรอบส่งที่มีเลขพัสดุ'}
+          >
+            {busy === 'png:today' ? <LoaderCircle size={18} className="animate-spin" /> : <FileImage size={18} />}
+            รูปภาพเฉพาะวันนี้
+          </button>
+        )}
         <input ref={input} type="file" accept=".pdf" multiple className="sr-only" tabIndex={-1} onChange={(e) => (importFiles(e.target.files), (e.target.value = ''))} />
       </PageHeader>
 

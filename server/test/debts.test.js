@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx';
 
 process.env.YOK_DB = ':memory:';
 const { db } = await import('../db.js');
-const { readDebtFile, importDebts, listDebts, addNote, updateNote, daysLate } = await import('../debts.js');
+const { readDebtFile, importDebts, listDebts, addNote, updateNote, daysLate, setMustLock, setFlag } = await import('../debts.js');
 const { debtDate } = await import('../parse/debts.js');
 
 const HEAD = [
@@ -82,11 +82,13 @@ test('importing again updates figures, keeps notes, and marks who left the list'
 
   const one = listDebts('2026-12-08').find((d) => d.contract_no === 'T-0001');
   addNote(one.id, { body: 'โทรแล้ว นัดจ่าย 9/12', date: '2026-12-08' });
-  // a case with another status must not be touched by a file of ค้างชำระ
-  importDebts('lock.csv', readDebtFile('lock.csv', csv(person(3, 'T-0003', { 'สถานะ': 'ล็อกเครื่อง' }))));
+  // files picked together count as one list: neither hides the other's cases
+  importDebts('lock.csv', readDebtFile('lock.csv', csv(person(3, 'T-0003', { 'สถานะ': 'ล็อกเครื่อง' }))), ['T-0001', 'T-0002', 'T-0003']);
+  assert.equal(listDebts('2026-12-08').filter((d) => d.in_latest).length, 3);
 
+  // the page shows only what the newest file holds, whatever the status
   const second = importDebts('b.csv', readDebtFile('b.csv', csv(person(1, 'T-0001', { 'คงเหลือ': '"20,020.00"' }))));
-  assert.deepEqual([second.added, second.updated, second.gone], [0, 1, 1]);
+  assert.deepEqual([second.added, second.updated, second.gone], [0, 1, 2]);
 
   const list = listDebts('2026-12-08');
   const byNo = Object.fromEntries(list.map((d) => [d.contract_no, d]));
@@ -95,7 +97,7 @@ test('importing again updates figures, keeps notes, and marks who left the list'
   assert.equal(byNo['T-0001'].notes.length, 1);
   assert.equal(byNo['T-0001'].notes[0].body, 'โทรแล้ว นัดจ่าย 9/12');
   assert.equal(byNo['T-0002'].in_latest, false);
-  assert.equal(byNo['T-0003'].in_latest, true);
+  assert.equal(byNo['T-0003'].in_latest, false);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM debt_imports').get().n, 3);
 });
 
@@ -122,4 +124,28 @@ test('a note can be edited: new text and date, first-written time kept', () => {
   assert.equal(e.created_at, n.created_at);
   assert.throws(() => updateNote(n.id, { body: ' ' }), /ยังไม่ได้พิมพ์/);
   assert.throws(() => updateNote(99999, { body: 'x' }), /ไม่พบ/);
+});
+
+test('ต้องล็อกเครื่อง is set by hand and survives a new import', () => {
+  importDebts('m.csv', readDebtFile('m.csv', csv(person(7, 'T-0007'))));
+  const d = listDebts('2026-12-08').find((x) => x.contract_no === 'T-0007');
+  assert.equal(d.must_lock, false);
+  setMustLock(d.id, true);
+  importDebts('m2.csv', readDebtFile('m2.csv', csv(person(7, 'T-0007', { 'คงเหลือ': '"1,000.00"' }))));
+  const after = listDebts('2026-12-08').find((x) => x.contract_no === 'T-0007');
+  assert.equal(after.must_lock, true);
+  assert.equal(after.remaining, 1000);
+  setMustLock(d.id, false);
+  assert.equal(listDebts('2026-12-08').find((x) => x.contract_no === 'T-0007').must_lock, false);
+  assert.throws(() => setMustLock(999999, true), /ไม่พบ/);
+});
+
+test('รับเครื่องคืนแล้ว is another hand-set mark; unknown marks are refused', () => {
+  const d = listDebts('2026-12-08').find((x) => x.contract_no === 'T-0007');
+  assert.equal(d.returned, false);
+  setFlag(d.id, 'returned', true);
+  const after = listDebts('2026-12-08').find((x) => x.contract_no === 'T-0007');
+  assert.equal(after.returned, true);
+  assert.equal(after.must_lock, false);
+  assert.throws(() => setFlag(d.id, 'name', true), /ไม่รู้จัก/);
 });

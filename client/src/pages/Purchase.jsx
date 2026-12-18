@@ -6,7 +6,7 @@ import { useStore } from '../lib/store.jsx';
 import { fromISO, num, thaiShort, todayISO } from '../lib/thai.js';
 import { PageHeader, Segmented } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
-import { NO_SUPPLIER, OFFICE, bySupplier, supplierText } from '../lib/purchase.js';
+import { NO_SUPPLIER, OFFICE, SHEETS, baht, bySupplier, supplierText } from '../lib/purchase.js';
 import { offersFor, pickList } from '../lib/stockSearch.js';
 import { ProductPicker, StockPanel, SupplierPicker } from '../components/SupplierStock.jsx';
 
@@ -16,17 +16,49 @@ const shift = (iso, n) => {
   return todayISO(d);
 };
 const KIND = { office: 'ออฟฟิศ', branch: 'สาขา', franchise: 'Franchise' };
+const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+
+/** The ราคาส่ง this supplier's stock list gives for the product (null when it has none). */
+function wholesale(stock, product, color, supplier) {
+  if (!supplier || !String(product ?? '').trim()) return null;
+  const priced = stock.filter((i) => i.price !== null && i.price !== undefined);
+  return offersFor(priced, product, color).find((o) => same(o.supplier, supplier))?.price ?? null;
+}
 
 /** Downloads one supplier's sheet (or all, supplier = undefined) as a picture or PDF. */
-async function download(fmt, date, supplier) {
-  const p = new URLSearchParams({ date });
+async function download(fmt, date, supplier, sheet) {
+  const p = new URLSearchParams({ date, sheet });
   if (supplier !== undefined) p.set('supplier', supplier);
   const res = await fetch(`/api/purchase/report.${fmt}?${p}`);
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `ส่งออกไม่ได้ (${res.status})`);
   const url = URL.createObjectURL(await res.blob());
-  const name = `ใบสั่งซื้อ-${supplier === undefined ? 'ทุกซัพ' : supplier || NO_SUPPLIER}-${date}.${fmt}`;
+  const name = `ใบสั่งซื้อ-${SHEETS[sheet]}-${supplier === undefined ? 'ทุกซัพ' : supplier || NO_SUPPLIER}-${date}.${fmt}`;
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** ราคาส่ง typed straight into a summary row: it goes to every line under the row. */
+function PriceCell({ item, onSave }) {
+  const shown = item.price !== null ? String(item.price) : '';
+  const [v, setV] = useState(shown);
+  useEffect(() => setV(shown), [shown]);
+  const commit = () => {
+    const t = v.trim();
+    if (t === shown || (t === '' && !item.amount)) return;
+    onSave(item.ids, t).catch(() => setV(shown));
+  };
+  return (
+    <input
+      value={v}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      inputMode="decimal"
+      placeholder={item.price === null && item.amount ? 'หลายราคา' : '—'}
+      aria-label={`ราคาส่งต่อชิ้น ${item.product}`}
+      className="field num w-full px-2 py-1.5 text-right"
+    />
+  );
 }
 
 // ---------------------------------------------------------------- one line of a branch's sheet
@@ -35,7 +67,7 @@ function LineRow({ line, index, suppliers, stock, onSave, onDelete }) {
   useEffect(() => setV(line), [line]);
   const commit = () => {
     const patch = {};
-    for (const k of ['product', 'color', 'qty', 'supplier', 'note']) if (String(v[k] ?? '') !== String(line[k] ?? '')) patch[k] = k === 'qty' ? Number(v.qty) : v[k];
+    for (const k of ['product', 'color', 'qty', 'supplier', 'price', 'note']) if (String(v[k] ?? '') !== String(line[k] ?? '')) patch[k] = k === 'qty' ? Number(v.qty) : v[k];
     if (Object.keys(patch).length) onSave(line.id, patch).catch(() => setV(line));
   };
   const enter = (e) => e.key === 'Enter' && e.currentTarget.blur();
@@ -66,6 +98,9 @@ function LineRow({ line, index, suppliers, stock, onSave, onDelete }) {
         />
       </td>
       <td className="px-2 py-1.5">
+        <input value={v.price ?? ''} onChange={set('price')} onBlur={commit} onKeyDown={enter} inputMode="decimal" placeholder="—" aria-label={`ราคาส่งแถว ${index + 1}`} className="field num w-full py-1.5 text-right" />
+      </td>
+      <td className="px-2 py-1.5">
         <input value={v.note} onChange={set('note')} onBlur={commit} onKeyDown={enter} aria-label={`หมายเหตุแถว ${index + 1}`} className="field w-full py-1.5" />
       </td>
       <td className="py-1.5 pr-3 pl-1 text-center">
@@ -79,8 +114,11 @@ function LineRow({ line, index, suppliers, stock, onSave, onDelete }) {
 
 /** The empty row at the foot of the sheet: type, Enter, next. Picking a known product fills its supplier. */
 function AddLine({ products, items, suppliers, stock, onAdd }) {
-  const blank = { product: '', color: '', qty: '1', supplier: '', note: '' };
+  const blank = { product: '', color: '', qty: '1', supplier: '', note: '', price: null };
   const [v, setV] = useState(blank);
+  // price null = not typed: it follows the picked supplier's ราคาส่ง from สต๊อกซัพ
+  const auto = useMemo(() => wholesale(stock, v.product, v.color, v.supplier), [stock, v.product, v.color, v.supplier]);
+  const price = v.price ?? (auto === null ? '' : String(auto));
   const [busy, setBusy] = useState(false);
   const first = useRef();
   const qtyRef = useRef();
@@ -106,7 +144,7 @@ function AddLine({ products, items, suppliers, stock, onAdd }) {
     if (!v.product.trim() || busy) return;
     setBusy(true);
     try {
-      await onAdd({ ...v, qty: Number(v.qty) || 1 });
+      await onAdd({ ...v, price, qty: Number(v.qty) || 1 });
       // the supplier often repeats down the sheet: keep it for the next line
       setV({ ...blank, supplier: v.supplier });
       first.current?.focus();
@@ -117,11 +155,20 @@ function AddLine({ products, items, suppliers, stock, onAdd }) {
     }
   };
   return (
-    <form onSubmit={submit} className="grid grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_5.5rem_minmax(0,1.3fr)_minmax(0,1.2fr)_auto] items-center gap-2 border-t border-seam bg-wash/60 px-4 py-3">
+    <form onSubmit={submit} className="grid grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_5.5rem_minmax(0,1.3fr)_6.5rem_minmax(0,1fr)_auto] items-center gap-2 border-t border-seam bg-wash/60 px-4 py-3">
       <ProductPicker inputRef={first} value={v.product} onChange={set('product')} onPick={pick} items={items} placeholder="พิมพ์รุ่น เช่น a57 256" aria-label="สินค้าที่จะเพิ่ม" />
       <input value={v.color} onChange={set('color')} list="po-colors" placeholder="สี" aria-label="สี" className="field py-1.5" />
       <input ref={qtyRef} value={v.qty} onChange={set('qty')} inputMode="numeric" aria-label="จำนวน" className="field num py-1.5 text-right" />
       <SupplierPicker value={v.supplier} onChange={set('supplier')} suppliers={suppliers} offers={offers} placeholder="ซัพ" aria-label="ซัพพลายเออร์" />
+      <input
+        value={price}
+        onChange={(e) => setV((x) => ({ ...x, price: e.target.value }))}
+        inputMode="decimal"
+        placeholder="ราคาส่ง"
+        aria-label="ราคาส่ง (ต่อชิ้น)"
+        title={auto !== null && v.price === null ? 'ราคาจากสต๊อกซัพ แก้ได้' : undefined}
+        className="field num py-1.5 text-right"
+      />
       <input value={v.note} onChange={set('note')} placeholder="หมายเหตุ" aria-label="หมายเหตุ" className="field py-1.5" />
       <button type="submit" className="btn btn-primary min-h-9 py-1" disabled={!v.product.trim() || busy}>
         {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Plus size={17} />}
@@ -326,7 +373,10 @@ export default function PurchasePage() {
   }, [data]);
   const branch = shown.find((b) => b.id === picked) || shown.find((b) => counts.has(b.id)) || shown[0] || null;
   const lines = (data?.lines || []).filter((l) => l.branch_id === branch?.id);
-  const groups = useMemo(() => (data ? bySupplier(data.lines, branches) : []), [data, branches]);
+  // ขออนุมัติ: the branch that asked · ส่งซัพ: the office, a franchise its own name
+  const [sheet, setSheet] = useState(() => localStorage.getItem('yok.po.sheet') === 'supplier' ? 'supplier' : 'approve');
+  useEffect(() => localStorage.setItem('yok.po.sheet', sheet), [sheet]);
+  const groups = useMemo(() => (data ? bySupplier(data.lines, branches, sheet) : []), [data, branches, sheet]);
   const total = (data?.lines || []).reduce((n, l) => n + l.qty, 0);
   const settings = data?.settings || { buyer: '', approvers: [], suppliers: [] };
   const pickItems = useMemo(() => pickList(stock.items, data?.products || []), [stock, data]);
@@ -342,12 +392,13 @@ export default function PurchasePage() {
     }
   };
   const save = (id, patch) => act(() => api.updatePurchaseLine(id, patch));
+  const savePrice = (ids, price) => act(() => Promise.all(ids.map((id) => api.updatePurchaseLine(id, { price }))));
   const approve = (ids, approver) => act(() => api.approvePurchase(ids, approver === '*' ? '' : approver)).catch(() => {});
   const exportIt = async (fmt, supplier) => {
     const k = `${fmt}:${supplier ?? '*'}`;
     setBusy(k);
     try {
-      await download(fmt, date, supplier);
+      await download(fmt, date, supplier, sheet);
     } catch (e) {
       toast(e.message, 'error');
     } finally {
@@ -493,10 +544,11 @@ export default function PurchasePage() {
                 <colgroup>
                   <col className="w-12" />
                   <col />
-                  <col className="w-[14%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[5.5rem]" />
+                  <col className="w-[17%]" />
                   <col className="w-[6.5rem]" />
-                  <col className="w-[22%]" />
-                  <col className="w-[18%]" />
+                  <col className="w-[12%]" />
                   <col className="w-14" />
                 </colgroup>
                 <thead className="bg-wash/60 text-left text-[13px] text-mute">
@@ -506,6 +558,7 @@ export default function PurchasePage() {
                     <th className="px-2 py-2 font-semibold">สี</th>
                     <th className="px-2 py-2 text-right font-semibold">จำนวน</th>
                     <th className="px-2 py-2 font-semibold">ซัพพลายเออร์</th>
+                    <th className="px-2 py-2 text-right font-semibold">ราคาส่ง/ชิ้น</th>
                     <th className="px-2 py-2 font-semibold">หมายเหตุ</th>
                     <th>
                       <span className="sr-only">ลบ</span>
@@ -537,7 +590,17 @@ export default function PurchasePage() {
         <p className="leaf px-5 py-6 text-mute">วันที่ {thaiShort(date)} ยังไม่มีสาขาไหนสั่ง สลับไปที่ "ใบสั่งรายสาขา" เพื่อจดรายการ</p>
       ) : (
         <div className="grid gap-5">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              label="แบบใบ"
+              value={sheet}
+              onChange={setSheet}
+              options={[
+                { value: 'approve', label: 'ขออนุมัติ' },
+                { value: 'supplier', label: 'ส่งซัพสั่งเครื่อง' },
+              ]}
+            />
+            <span className="text-sm text-on-page-mute">{sheet === 'approve' ? 'สาขาที่จัดซื้อ = สาขาที่สั่ง' : 'สาขาที่จัดซื้อ = ออฟฟิศ (Franchise ใส่ชื่อสาขา)'}</span>
             <button type="button" className="btn btn-outline" disabled={!!busy} onClick={() => exportIt('pdf')}>
               {busy === 'pdf:*' ? <LoaderCircle size={17} className="animate-spin" /> : <FileDown size={17} />}
               ส่งออก PDF ทุกซัพ
@@ -554,6 +617,8 @@ export default function PurchasePage() {
                 <h2 className={['font-stamp text-[19px] font-bold', g.supplier ? 'text-cover-deep' : 'text-warn'].join(' ')}>{g.supplier || NO_SUPPLIER}</h2>
                 <span className="num text-sm text-mute">
                   {num(g.items.length)} รายการ · {num(g.qty)} ชิ้น
+                  {g.amount > 0 && <> · <b className="text-ink">{baht(g.amount)} บาท</b></>}
+                  {g.amount > 0 && g.unpriced > 0 && <span className="text-warn"> (ยังไม่ใส่ราคา {num(g.unpriced)} รายการ)</span>}
                 </span>
                 <div className="ml-auto flex flex-wrap items-center gap-1.5">
                   {settings.approvers.length > 0 && (
@@ -586,13 +651,15 @@ export default function PurchasePage() {
                 </div>
               </header>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[900px] table-fixed text-[15px]">
+                <table className="w-full min-w-[1080px] table-fixed text-[15px]">
                   <thead className="bg-wash/60 text-left text-[13px] text-mute">
                     <tr>
                       <th className="w-14 py-2 pr-2 pl-5 text-right font-semibold">ลำดับ</th>
                       <th className="px-3 py-2 font-semibold">รายการสั่งซื้อ</th>
                       <th className="w-[110px] px-3 py-2 font-semibold">สี</th>
                       <th className="w-20 px-3 py-2 text-right font-semibold">จำนวน</th>
+                      <th className="w-[100px] px-3 py-2 text-right font-semibold">ราคาส่ง/ชิ้น</th>
+                      <th className="w-[110px] px-3 py-2 text-right font-semibold">รวมเงิน</th>
                       <th className="w-[150px] px-3 py-2 font-semibold">สาขาที่จัดซื้อ</th>
                       <th className="w-[130px] px-3 py-2 font-semibold">ผู้จัดซื้อ</th>
                       <th className="w-[140px] px-3 py-2 font-semibold">ผู้จำหน่าย</th>
@@ -620,6 +687,10 @@ export default function PurchasePage() {
                         </td>
                         <td className="px-3 py-2.5">{it.color || <span className="text-mute">—</span>}</td>
                         <td className="num px-3 py-2.5 text-right text-[17px] font-bold">{num(it.qty)}</td>
+                        <td className="px-2 py-1.5">
+                          <PriceCell item={it} onSave={savePrice} />
+                        </td>
+                        <td className="num px-3 py-2.5 text-right font-semibold">{it.amount ? baht(it.amount) : <span className="font-normal text-mute">—</span>}</td>
                         <td className={['px-3 py-2.5', it.buyer === OFFICE ? '' : 'font-semibold text-cover-deep'].join(' ')}>{it.buyer}</td>
                         <td className="px-3 py-2.5">{settings.buyer || <span className="text-warn">ยังไม่ตั้ง</span>}</td>
                         <td className="px-3 py-2.5">{g.supplier || <span className="text-warn">{NO_SUPPLIER}</span>}</td>

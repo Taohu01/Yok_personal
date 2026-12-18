@@ -109,3 +109,63 @@ test('buyer and approver names are settings, not code', () => {
   assert.deepEqual(s.slice(0, 2), ['ซัพใหม่', 'ซัพทดสอบ']);
   assert.equal(s.filter((x) => x === 'ซัพทดสอบ').length, 1);
 });
+
+test('ราคาส่ง: saved per line, added up per row and per supplier', () => {
+  const [, one, two] = listBranches();
+  const day = '2030-05-20';
+  const a = addLine({ date: day, branch_id: one.id, product: 'เครื่องทดสอบ X', qty: 2, supplier: 'ซัพราคา', price: '4,590' });
+  assert.equal(a.price, 4590);
+  addLine({ date: day, branch_id: one.id, product: 'เครื่องทดสอบ X', qty: 1, supplier: 'ซัพราคา', price: 4590 });
+  addLine({ date: day, branch_id: two.id, product: 'ของไม่มีราคา', qty: 3, supplier: 'ซัพราคา' });
+  assert.equal(updateLine(a.id, { price: '' }).price, null);
+  updateLine(a.id, { price: '฿4590.5' });
+  assert.throws(() => updateLine(a.id, { price: 'แพง' }), /ราคา/);
+
+  const { lines, branches } = dayOrders(day);
+  const [g] = bySupplier(lines, branches);
+  const x = g.items.find((it) => it.product === 'เครื่องทดสอบ X');
+  assert.equal(x.price, null); // 4590.5 and 4590 under one row
+  assert.equal(x.amount, 4590.5 * 2 + 4590);
+  assert.equal(g.amount, x.amount);
+  assert.equal(g.unpriced, 1);
+  assert.equal(g.items.find((it) => it.product === 'ของไม่มีราคา').price, null);
+
+  updateLine(a.id, { price: 4590 });
+  const [g2] = bySupplier(dayOrders(day).lines, branches);
+  const text = supplierText(g2, day);
+  assert.match(text, /เครื่องทดสอบ X × 3 @ 4,590/);
+  assert.match(text, /13,770 บาท/);
+});
+
+test('a supplier\'s rows keep each branch together, in the branch list\'s order', () => {
+  const branches = [
+    { id: 1, code: 'กก', name: 'สาขาก', kind: 'branch' },
+    { id: 2, code: 'ขข', name: 'สาขาข', kind: 'branch' },
+  ];
+  const lines = [
+    { id: 1, branch_id: 2, product: 'รุ่น A', color: '', qty: 1, supplier: 'ซัพ' },
+    { id: 2, branch_id: 1, product: 'รุ่น C', color: '', qty: 1, supplier: 'ซัพ' },
+    { id: 3, branch_id: 2, product: 'รุ่น B', color: '', qty: 1, supplier: 'ซัพ' },
+    { id: 4, branch_id: 1, product: 'รุ่น A', color: '', qty: 1, supplier: 'ซัพ' },
+  ];
+  const [g] = bySupplier(lines, branches);
+  assert.deepEqual(g.items.map((it) => `${it.buyer} ${it.product}`), ['สาขาก รุ่น A', 'สาขาก รุ่น C', 'สาขาข รุ่น A', 'สาขาข รุ่น B']);
+});
+
+test('ส่งซัพ sheet: the office takes every branch\'s rows, a franchise keeps its own', () => {
+  const branches = [
+    { id: 1, code: 'กก', name: 'สาขาก', kind: 'branch' },
+    { id: 2, code: 'ขข', name: 'สาขาข', kind: 'branch' },
+    { id: 3, code: 'คค', name: 'สาขาแฟรนไชส์', kind: 'franchise' },
+  ];
+  const lines = [
+    { id: 1, branch_id: 3, product: 'รุ่น A', color: '', qty: 1, supplier: 'ซัพ', price: 100 },
+    { id: 2, branch_id: 1, product: 'รุ่น A', color: '', qty: 2, supplier: 'ซัพ', price: 100 },
+    { id: 3, branch_id: 2, product: 'รุ่น A', color: '', qty: 3, supplier: 'ซัพ', price: 100 },
+  ];
+  const [ask] = bySupplier(lines, branches, 'approve');
+  assert.deepEqual(ask.items.map((it) => [it.buyer, it.qty]), [['สาขาก', 2], ['สาขาข', 3], ['สาขาแฟรนไชส์', 1]]);
+  const [send] = bySupplier(lines, branches, 'supplier');
+  assert.deepEqual(send.items.map((it) => [it.buyer, it.qty, it.amount]), [[OFFICE, 5, 500], ['สาขาแฟรนไชส์', 1, 100]]);
+  assert.deepEqual(send.items[0].ids.sort(), [2, 3]);
+});
