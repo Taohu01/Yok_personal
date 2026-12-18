@@ -22,7 +22,6 @@ export function splitTitle(text) {
 export const withTitle = (body, date) => `${titleFor(date)}\n${body.trim() ? `\n${body.replace(/^\s+/, '')}` : ''}`;
 
 const STATE = { delivered: 'ถึงแล้ว', moving: 'กำลังส่ง', problem: 'มีปัญหา', none: 'ยังไม่มีเลขพัสดุ', new: 'รอเช็ก' };
-const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** The day's work as text: cards, sales, send-outs, stock files, debt follow-ups, what is left. */
 export function draftFromDay(s) {
@@ -69,7 +68,7 @@ export function draftFromDay(s) {
     const byCase = new Map();
     for (const n of debts.notes) byCase.set(n.contract_no, n);
     out.push(`- ติดตามลูกค้า ${num(byCase.size)} ราย`);
-    for (const n of byCase.values()) out.push(`  • ${n.name} (${n.contract_no}) — ${clip(n.body.split('\n')[0].trim(), 70)}`);
+    for (const n of byCase.values()) out.push(`  • ${n.name} (${n.contract_no}) — ${n.body.replace(/\s*\n\s*/g, ' ').trim()}`);
   }
   const carry = [...new Map([...open, ...due].map((c) => [c.id, c])).values()];
   if (carry.length) {

@@ -14,6 +14,7 @@ import {
   LoaderCircle,
   Lock,
   PackageCheck,
+  Banknote,
   MessageSquareText,
   Pencil,
   Phone,
@@ -35,7 +36,7 @@ import { CHOICES } from '../lib/debtNotes.js';
 const ACCEPT = '.xlsx,.xls,.csv';
 const GONE = '__gone';
 const RETURNED = 'รับเครื่องคืนแล้ว';
-const FLAG_LABEL = { must_lock: 'ต้องล็อกเครื่อง', returned: RETURNED };
+const FLAG_LABEL = { settled: 'ชำระแล้ว', must_lock: 'ต้องล็อกเครื่อง', returned: RETURNED };
 
 const baht = (n) => (n === null || n === undefined ? '—' : num(Math.round(n * 100) / 100));
 const date = (iso) => (iso ? thaiShort(iso) : '—');
@@ -332,6 +333,11 @@ function DebtCard({ d, open, onToggle, onChange, onDelete, onMenu, menuOpen, onF
                 <CircleCheck size={12} /> ติดต่อแล้ว
               </span>
             )}
+            {d.settled && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-cover px-2 py-0.5 text-[12px] font-semibold text-cover-ink">
+                <Banknote size={12} /> ชำระแล้ว
+              </span>
+            )}
             {d.returned && (
               <span className="inline-flex items-center gap-1 rounded-full bg-ok px-2 py-0.5 text-[12px] font-semibold text-paper">
                 <PackageCheck size={12} /> รับเครื่องคืนแล้ว
@@ -345,6 +351,16 @@ function DebtCard({ d, open, onToggle, onChange, onDelete, onMenu, menuOpen, onF
             {!d.in_latest && <span className="rounded-full bg-ok-soft px-2 py-0.5 text-[12px] font-semibold text-ok">ไม่อยู่ในไฟล์ล่าสุด</span>}
             {d.status && d.status !== 'ค้างชำระ' && !(d.returned && d.status === RETURNED) && <span className="rounded-full bg-wash-deep px-2 py-0.5 text-[12px] font-semibold text-mute">{d.status}</span>}
           </div>
+        </button>
+        <button
+          type="button"
+          onClick={() => onFlag('settled')}
+          aria-pressed={d.settled}
+          aria-label="ชำระแล้ว"
+          title={d.settled ? 'ชำระแล้ว · กดเพื่อยกเลิก' : 'กดเมื่อลูกค้าชำระแล้ว'}
+          className={['grid size-8 shrink-0 place-items-center rounded-md', d.settled ? 'bg-cover text-cover-ink' : 'text-faint hover:bg-wash-deep hover:text-ink'].join(' ')}
+        >
+          <Banknote size={16} />
         </button>
         <button
           type="button"
@@ -668,6 +684,7 @@ function CardMenu({ menu, open, onClose, onToggle, onDelete, onNoteAdded, onFlag
       ) : (
         <>
           <MenuItem icon={MessageSquareText} label="จดโน้ต" hint={d.notes.length ? `มีแล้ว ${d.notes.length}` : ''} onClick={() => setMode('note')} />
+          <MenuItem icon={Banknote} label={d.settled ? 'ยกเลิก ชำระแล้ว' : 'ชำระแล้ว'} onClick={() => (onClose(), onFlag('settled'))} />
           <MenuItem icon={Lock} label={d.must_lock ? 'ยกเลิก ต้องล็อกเครื่อง' : 'ต้องล็อกเครื่อง'} onClick={() => (onClose(), onFlag('must_lock'))} />
           <MenuItem icon={PackageCheck} label={d.returned ? 'ยกเลิก รับเครื่องคืนแล้ว' : 'รับเครื่องคืนแล้ว'} onClick={() => (onClose(), onFlag('returned'))} />
           <MenuItem icon={open ? ChevronsDownUp : ChevronsUpDown} label={open ? 'ย่อการ์ด' : 'ขยายดูทั้งหมด'} onClick={() => (onToggle(), onClose())} />
@@ -714,7 +731,7 @@ export default function DebtsPage() {
   const [drag, setDrag] = useState(false);
   const [status, setStatus] = useState('all');
   const [branch, setBranch] = useState('all');
-  const [flagOnly, setFlagOnly] = useState(''); // '' | 'must_lock' | 'returned'
+  const [flagOnly, setFlagOnly] = useState(''); // '' | 'settled' | 'must_lock' | 'returned'
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('late');
   const [open, setOpen] = useState(() => new Set());
@@ -901,6 +918,7 @@ export default function DebtsPage() {
                 </select>
               )}
               {[
+                ['settled', Banknote],
                 ['must_lock', Lock],
                 ['returned', PackageCheck],
               ].map(([f, Icon]) => (

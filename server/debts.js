@@ -89,13 +89,13 @@ export function listDebts(today = todayISO()) {
   return db
     .prepare('SELECT * FROM debts ORDER BY in_latest DESC, overdue_since ASC, name')
     .all()
-    .map((d) => ({ ...d, in_latest: Boolean(d.in_latest), must_lock: Boolean(d.must_lock), returned: Boolean(d.returned), late: daysLate(d, today), notes: byDebt.get(d.id) || [] }));
+    .map((d) => ({ ...d, in_latest: Boolean(d.in_latest), must_lock: Boolean(d.must_lock), returned: Boolean(d.returned), settled: Boolean(d.settled), late: daysLate(d, today), notes: byDebt.get(d.id) || [] }));
 }
 
 /** The marks set by hand on a case (an import never touches them). */
-export const FLAGS = ['must_lock', 'returned'];
+export const FLAGS = ['must_lock', 'returned', 'settled'];
 
-/** One mark on or off: ต้องล็อกเครื่อง (must_lock) · รับเครื่องคืนแล้ว (returned). */
+/** One mark on or off: ต้องล็อกเครื่อง (must_lock) · รับเครื่องคืนแล้ว (returned) · ชำระแล้ว (settled). */
 export function setFlag(id, flag, on) {
   if (!FLAGS.includes(flag)) throw Object.assign(new Error('ไม่รู้จักปุ่มนี้'), { status: 400 });
   const r = db.prepare(`UPDATE debts SET ${flag} = ? WHERE id = ?`).run(on ? 1 : 0, Number(id));

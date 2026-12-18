@@ -342,6 +342,8 @@ const debtCols = db.prepare('PRAGMA table_info(debts)').all().map((c) => c.name)
 if (!debtCols.includes('must_lock')) db.exec('ALTER TABLE debts ADD COLUMN must_lock INTEGER NOT NULL DEFAULT 0');
 // รับเครื่องคืนแล้ว: also marked by hand
 if (!debtCols.includes('returned')) db.exec('ALTER TABLE debts ADD COLUMN returned INTEGER NOT NULL DEFAULT 0');
+// ชำระแล้ว: also marked by hand (the customer paid; the POS file catches up later)
+if (!debtCols.includes('settled')) db.exec('ALTER TABLE debts ADD COLUMN settled INTEGER NOT NULL DEFAULT 0');
 
 /** Uploaded receipts and slips live here (data/ is not in git). */
 export const filesDir = process.env.YOK_FILES || join(dbPath === ':memory:' ? join(root, 'data') : dirname(dbPath), 'files');

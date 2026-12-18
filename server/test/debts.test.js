@@ -147,5 +147,7 @@ test('รับเครื่องคืนแล้ว is another hand-set ma
   const after = listDebts('2026-12-08').find((x) => x.contract_no === 'T-0007');
   assert.equal(after.returned, true);
   assert.equal(after.must_lock, false);
+  setFlag(d.id, 'settled', true);
+  assert.equal(listDebts('2026-12-08').find((x) => x.contract_no === 'T-0007').settled, true);
   assert.throws(() => setFlag(d.id, 'name', true), /ไม่รู้จัก/);
 });

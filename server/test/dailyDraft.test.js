@@ -17,11 +17,14 @@ test('the draft lists debt follow-ups, one line per customer, without register i
     { name: 'ลูกค้า ก', contract_no: 'T-1', body: 'โทรไม่ติด / ไม่รับสาย' },
     { name: 'ลูกค้า ก', contract_no: 'T-1', body: 'ทัก LINE แล้ว\nรอตอบ' },
     { name: 'ลูกค้า ข', contract_no: 'T-2', body: 'เลื่อนนัดจ่าย 10/12' },
+    { name: 'ลูกค้า ค', contract_no: 'T-3', body: 'ลูกค้าขอเลื่อนชำระไปอีก 1-3 วัน ซึ่งผิดนัดมาแล้วหลายครั้ง วันที่ 20/12 จะโอนยอดเต็มพร้อมค่าปรับทั้งหมด' },
   ] } }));
-  assert.match(d, /ติดตามทวงหนี้\n- ติดตามลูกค้า 2 ราย/);
+  assert.match(d, /ติดตามทวงหนี้\n- ติดตามลูกค้า 3 ราย/);
   assert.doesNotMatch(d, /นำเข้าทะเบียน/);
-  assert.match(d, /ลูกค้า ก \(T-1\) — ทัก LINE แล้ว$/m);
-  assert.doesNotMatch(d, /รอตอบ/);
+  // the whole note, never cut short with "…"; its lines joined into one
+  assert.match(d, /ลูกค้า ก \(T-1\) — ทัก LINE แล้ว รอตอบ$/m);
+  assert.match(d, /ลูกค้า ค \(T-3\) — .*พร้อมค่าปรับทั้งหมด$/m);
+  assert.doesNotMatch(d, /…/);
 });
 
 test('first press adds the block under a header with the time', () => {
