@@ -9,7 +9,16 @@ import { MONTH_FULL, fromISO, num, thaiShort, todayISO } from '../lib/thai.js';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
 import { CHOICES, appointmentIn, choicesIn } from '../lib/debtNotes.js';
 
-const WIDTH = 1600;
+// wide enough for the follow-up notes in full; the server captures at the same width
+const WIDTH = 2080;
+
+// the marks set on a case's card, in the order they matter on the sheet
+const FLAGS = [
+  { key: 'settled', label: 'ชำระแล้ว', tone: 'ok' },
+  { key: 'returned', label: 'รับเครื่องคืนแล้ว', tone: 'ink' },
+  { key: 'must_lock', label: 'ต้องล็อกเครื่อง', tone: 'danger' },
+];
+const TONE = { ok: 'text-ok', ink: 'text-ink', danger: 'text-danger', mute: 'text-mute' };
 
 // status colours from the design system; each tier keeps one meaning on the whole sheet
 const TIERS = [
@@ -35,17 +44,18 @@ export function buildReport(cases, date) {
       const notes = d.notes.filter((n) => n.note_date <= date);
       if (!notes.length) return null;
       const last = notes[0];
+      // every note of the latest day, oldest first, so the later appointment wins
+      const day = notes.filter((n) => n.note_date === last.note_date).reverse();
+      const text = day.map((n) => n.body).join('\n');
       const late = d.overdue_since ? Math.max(0, daysBetween(d.overdue_since, date)) : d.late;
       const due = d.installment && d.overdue_count ? d.installment * d.overdue_count : null;
-      const tags = choicesIn(last.body);
-      const appt = appointmentIn(last.body, last.note_date);
-      let result = tags.join(' • ');
+      const flags = FLAGS.filter((f) => d[f.key]);
+      const tags = choicesIn(text);
+      const appt = appointmentIn(text, last.note_date);
+      let result = [...flags.map((f) => f.label), ...tags].join(' • ');
       if (appt) result = `${result || 'นัดจ่าย'} / ${dayMonth(appt)}`;
-      if (!result) {
-        const first = last.body.split('\n')[0].trim();
-        result = first.length > 46 ? `${first.slice(0, 45)}…` : first;
-      }
-      return { d, late, due, tier: tierOf(late), last, tags, appt, result };
+      const tone = appt && appt < date && !d.settled ? 'danger' : flags[0]?.tone || (result ? 'ink' : 'mute');
+      return { d, late, due, tier: tierOf(late), last, day, flags, tags, appt, result: result || 'จดโน้ตแล้ว', tone };
     })
     .filter(Boolean)
     .sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || (b.late ?? 0) - (a.late ?? 0) || (b.d.remaining || 0) - (a.d.remaining || 0));
@@ -60,9 +70,10 @@ export function buildReport(cases, date) {
     finesTotal: rows.reduce((n, r) => n + (r.d.fine_late || 0) + (r.d.fine_manual || 0), 0),
     tiers: TIERS.map((t) => ({ ...t, n: rows.filter((r) => r.tier === t).length })),
     results: [
+      ...FLAGS.map((f) => ({ label: f.label, n: rows.filter((r) => r.flags.includes(f)).length })),
       ...CHOICES.map((c) => ({ label: c, n: rows.filter((r) => r.tags.includes(c)).length })),
       { label: 'มีวันนัดจ่าย', n: rows.filter((r) => r.appt).length },
-      { label: 'บันทึกอื่น ๆ', n: rows.filter((r) => !r.tags.length && !r.appt).length },
+      { label: 'บันทึกอื่น ๆ', n: rows.filter((r) => !r.flags.length && !r.tags.length && !r.appt).length },
     ].filter((x) => x.n),
     appts: [...appts].sort(([a], [b]) => a.localeCompare(b)).map(([iso, n]) => ({ iso, n, past: iso < date })),
     notedToday: rows.filter((r) => r.last.note_date === date).length,
@@ -211,37 +222,53 @@ export function ReportSheet({ data, date }) {
             aside={<span className="text-[15px] text-mute">เรียงตามระดับความเสี่ยงและจำนวนวันผิดนัด</span>}
           >
             <div className="overflow-hidden rounded-[12px] border border-seam">
-              <table className="w-full border-collapse text-[16px]">
+              <table className="w-full table-fixed border-collapse text-[16px]">
+                <colgroup>
+                  <col className="w-[128px]" />
+                  <col className="w-[180px]" />
+                  <col className="w-[200px]" />
+                  <col className="w-[92px]" />
+                  <col className="w-[104px]" />
+                  <col className="w-[104px]" />
+                  <col className="w-[210px]" />
+                  <col />
+                </colgroup>
                 <thead>
                   <tr className="bg-cover text-left text-cover-ink">
-                    <th className="px-4 py-3 font-semibold">เลขสัญญา</th>
-                    <th className="px-4 py-3 font-semibold">ชื่อลูกค้า</th>
-                    <th className="px-4 py-3 font-semibold">รุ่นโทรศัพท์ / ประเภท</th>
-                    <th className="px-4 py-3 text-right font-semibold">ผิดนัด</th>
-                    <th className="px-4 py-3 text-right font-semibold">ยอดงวดค้าง</th>
-                    <th className="px-4 py-3 text-right font-semibold">คงเหลือ</th>
-                    <th className="px-4 py-3 font-semibold">ผลติดตาม / นัดชำระ</th>
+                    <th className="px-3.5 py-3 font-semibold">เลขสัญญา</th>
+                    <th className="px-3.5 py-3 font-semibold">ชื่อลูกค้า</th>
+                    <th className="px-3.5 py-3 font-semibold">รุ่นโทรศัพท์ / ประเภท</th>
+                    <th className="px-3.5 py-3 text-right font-semibold">ผิดนัด</th>
+                    <th className="px-3.5 py-3 text-right font-semibold">ยอดงวดค้าง</th>
+                    <th className="px-3.5 py-3 text-right font-semibold">คงเหลือ</th>
+                    <th className="px-3.5 py-3 font-semibold">สถานะ / นัดชำระ</th>
+                    <th className="px-3.5 py-3 font-semibold">บันทึกการติดตาม</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {r.rows.map(({ d, late, due, tier, last, result, appt }) => (
+                  {r.rows.map(({ d, late, due, tier, last, day, result, tone }) => (
                     <tr key={d.id} className="border-t border-seam-soft align-top" style={{ background: tier.row }}>
-                      <td className="num px-4 py-2.5 font-semibold whitespace-nowrap">{d.contract_no}</td>
-                      <td className="px-4 py-2.5">{d.name}</td>
-                      <td className="max-w-[300px] px-4 py-2.5 text-[15px] text-mute">{d.model}</td>
-                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <td className="num px-3.5 py-2.5 font-semibold break-all">{d.contract_no}</td>
+                      <td className="px-3.5 py-2.5">{d.name}</td>
+                      <td className="px-3.5 py-2.5 text-[15px] text-mute">{d.model}</td>
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                         <span className="num inline-flex items-center gap-2 font-semibold" style={{ color: tier.color }}>
                           <span className="size-2 rounded-full" style={{ background: tier.color }} aria-hidden="true" />
                           {late ?? '—'} วัน
                         </span>
                       </td>
-                      <td className="num px-4 py-2.5 text-right font-semibold text-danger">{baht(due)}</td>
-                      <td className="num px-4 py-2.5 text-right">{baht(d.remaining)}</td>
-                      <td className="px-4 py-2.5">
-                        <div className={['font-semibold', appt && appt < date ? 'text-danger' : 'text-ink'].join(' ')}>{result}</div>
-                        <div className="text-[13px] text-mute">
+                      <td className="num px-3.5 py-2.5 text-right font-semibold text-danger">{baht(due)}</td>
+                      <td className="num px-3.5 py-2.5 text-right">{baht(d.remaining)}</td>
+                      <td className={['px-3.5 py-2.5 font-semibold', TONE[tone]].join(' ')}>{result}</td>
+                      <td className="px-3.5 py-2.5 text-[15px] leading-relaxed">
+                        {day.map((n) => (
+                          <p key={n.id} className="break-words whitespace-pre-line">
+                            {n.body}
+                          </p>
+                        ))}
+                        <div className="mt-0.5 text-[13px] text-mute">
                           โน้ต {thaiShort(last.note_date)}
-                          {d.notes.length > 1 ? ` · ทั้งหมด ${d.notes.length} ครั้ง` : ''}
+                          {d.notes.length > day.length ? ` · ทั้งหมด ${d.notes.length} ครั้ง` : ''}
                         </div>
                       </td>
                     </tr>
@@ -250,7 +277,8 @@ export function ReportSheet({ data, date }) {
               </table>
             </div>
             <p className="mt-3 text-[14px] leading-relaxed text-mute">
-              ยอดงวดค้าง = ยอดงวด × จำนวนงวดที่ค้าง (ยังไม่รวมค่าปรับ) &nbsp;·&nbsp; ยอดคงเหลืออ้างอิงทะเบียนที่นำเข้าล่าสุด &nbsp;·&nbsp; ผลติดตามสีแดง = เลยวันนัดแล้ว
+              ยอดงวดค้าง = ยอดงวด × จำนวนงวดที่ค้าง (ยังไม่รวมค่าปรับ) &nbsp;·&nbsp; ยอดคงเหลืออ้างอิงทะเบียนที่นำเข้าล่าสุด &nbsp;·&nbsp; สถานะสีแดง = เลยวันนัดแล้ว
+              หรือต้องล็อกเครื่อง &nbsp;·&nbsp; บันทึกการติดตามแสดงโน้ตทุกข้อของวันล่าสุดเต็มข้อความ
             </p>
           </Leaf>
         </div>

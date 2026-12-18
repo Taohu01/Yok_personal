@@ -136,7 +136,7 @@ export function debtRoutes(app, upload) {
     if (!isDate(date)) return fail(res, 400, 'วันที่ไม่ถูกต้อง');
     try {
       const url = `http://127.0.0.1:${req.socket.localPort}/debts/report?date=${date}&shot=1`;
-      const buf = await capture(url, fmt);
+      const buf = await capture(url, fmt, { width: 2080 }); // DebtReport.jsx WIDTH
       const name = `รายงานติดตามลูกค้าผิดนัด-${date}.${fmt}`;
       res.setHeader('Content-Type', fmt === 'png' ? 'image/png' : 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="debt-report-${date}.${fmt}"; filename*=UTF-8''${encodeURIComponent(name)}`);
