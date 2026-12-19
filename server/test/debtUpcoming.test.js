@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 process.env.YOK_DB = ':memory:';
 const { parseDueList, thaiDateISO, noticeKind } = await import('../parse/dueList.js');
-const { importUpcoming, listUpcoming, setNotified } = await import('../debtUpcoming.js');
+const { importUpcoming, listUpcoming, setNotified, remindedOn } = await import('../debtUpcoming.js');
 const { draftFromDay } = await import('../../client/src/lib/dailyDraft.js');
 const { reminderText, daysText } = await import('../../client/src/lib/debtReminder.js');
 
@@ -81,6 +81,17 @@ test('import keeps only those not late yet; a sent message survives the next imp
   assert.throws(() => setNotified(99999, true), /ไม่พบ/);
 });
 
+test('the report lists who was messaged that day and how far ahead', () => {
+  const [one] = listUpcoming('2026-12-20');
+  const day = setNotified(one.id, true).notified_at.slice(0, 10);
+  const got = remindedOn(day);
+  assert.equal(got.length, 1);
+  assert.equal(got[0].contract_no, 'TST0002');
+  assert.equal(got[0].ahead, Math.round((Date.parse('2026-12-22') - Date.parse(day)) / 86400000));
+  assert.deepEqual(remindedOn('2000-01-01'), []);
+  setNotified(one.id, false);
+});
+
 test('the daily draft says how many were messaged', () => {
   const d = draftFromDay({
     date: '2026-12-19',
@@ -88,9 +99,17 @@ test('the daily draft says how many were messaged', () => {
     sales: { totals: { bills: 0 } },
     tracking: { sent: [], invoicesIn: 0 },
     stock: { imports: [] },
-    debts: { notes: [], reminded: [{ name: 'ลูกค้า ข', contract_no: 'TST0002' }] },
+    debts: {
+      notes: [],
+      reminded: [
+        { name: 'ลูกค้า ค', contract_no: 'TST0003', due_date: '2026-12-19', notified_at: '2026-12-19 10:00:00' },
+        { name: 'ลูกค้า ข', contract_no: 'TST0002', due_date: '2026-12-22', notified_at: '2026-12-19 10:05:00' },
+      ],
+    },
   });
-  assert.match(d, /ติดตามทวงหนี้\n- ส่งข้อความเตือนลูกค้าที่ใกล้ครบกำหนดชำระ 1 ราย/);
+  assert.match(d, /ติดตามทวงหนี้\n- ส่งข้อความเตือนลูกค้าที่ใกล้ครบกำหนดชำระ 2 ราย\n/);
+  assert.match(d, /  • ลูกค้า ค \(TST0003\) — เตือนวันครบกำหนด \(ครบ 19 ธ\.ค\. 69\)\n/);
+  assert.match(d, /  • ลูกค้า ข \(TST0002\) — เตือนก่อนครบกำหนด 3 วัน \(ครบ 22 ธ\.ค\. 69\)/);
 });
 
 test('the LINE reminder: name tidied, due date, and how many days are left', () => {

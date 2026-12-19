@@ -65,7 +65,16 @@ export function draftFromDay(s) {
     gap();
     out.push('ติดตามทวงหนี้');
   }
-  if (debts.reminded.length) out.push(`- ส่งข้อความเตือนลูกค้าที่ใกล้ครบกำหนดชำระ ${num(debts.reminded.length)} ราย`);
+  if (debts.reminded.length) {
+    out.push(`- ส่งข้อความเตือนลูกค้าที่ใกล้ครบกำหนดชำระ ${num(debts.reminded.length)} ราย`);
+    // who, and how many days ahead of the due date the message went
+    for (const r of debts.reminded) {
+      const sent = String(r.notified_at || s.date || '').slice(0, 10);
+      const ahead = sent && r.due_date ? Math.round((fromISO(r.due_date) - fromISO(sent)) / 86400000) : null;
+      const when = ahead === null ? '' : ahead > 0 ? `เตือนก่อนครบกำหนด ${ahead} วัน` : ahead === 0 ? 'เตือนวันครบกำหนด' : `เลยกำหนดมาแล้ว ${-ahead} วัน`;
+      out.push(`  • ${r.name} (${r.contract_no})${when ? ` — ${when}` : ''}${r.due_date ? ` (ครบ ${thaiShort(r.due_date)})` : ''}`);
+    }
+  }
   if (debts.notes.length) {
     // one line per customer: what was said last that day
     const byCase = new Map();

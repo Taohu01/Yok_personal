@@ -47,7 +47,7 @@ export const api = {
   },
   deleteDebt: (id) => request(`/api/debts/${id}`, { method: 'DELETE' }),
   // ใกล้ครบกำหนด (PDF "รายชื่อที่ต้องทวงค่างวด")
-  upcoming: () => request('/api/debts/upcoming'),
+  upcoming: (sent) => request(`/api/debts/upcoming${sent ? `?sent=${sent}` : ''}`),
   importUpcoming: (files) => {
     const fd = new FormData();
     for (const f of [].concat(files)) fd.append('files', f);

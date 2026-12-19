@@ -45,6 +45,14 @@ export function listUpcoming(today = todayISO()) {
     .map((r) => ({ ...r, in_latest: true, days: dayGap(today, r.due_date) }));
 }
 
+/** The customers messaged on `date` (whatever list they came from), soonest due first. */
+export function remindedOn(date) {
+  return db
+    .prepare('SELECT * FROM debt_upcoming WHERE substr(notified_at, 1, 10) = ? ORDER BY due_date, notified_at')
+    .all(date)
+    .map((r) => ({ ...r, in_latest: !!r.in_latest, ahead: dayGap(date, r.due_date) }));
+}
+
 /** Messaged the customer (on) or not (off); the time is kept. */
 export function setNotified(id, on) {
   const r = db.prepare("UPDATE debt_upcoming SET notified_at = CASE WHEN ? THEN datetime('now','localtime') ELSE '' END WHERE id = ?").run(on ? 1 : 0, Number(id));
@@ -56,7 +64,8 @@ export function upcomingRoutes(app, upload) {
   app.get('/api/debts/upcoming', (req, res) => {
     const today = todayISO();
     const last = db.prepare('SELECT * FROM debt_upcoming_imports ORDER BY id DESC LIMIT 1').get() || null;
-    res.json({ today, rows: listUpcoming(today), lastImport: last });
+    const sent = /^\d{4}-\d{2}-\d{2}$/.test(req.query.sent || '') ? req.query.sent : null;
+    res.json({ today, rows: listUpcoming(today), lastImport: last, ...(sent && { reminded: remindedOn(sent) }) });
   });
 
   app.post('/api/debts/upcoming/import', upload.array('files', 10), async (req, res) => {

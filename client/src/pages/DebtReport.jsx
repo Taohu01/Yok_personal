@@ -3,7 +3,7 @@
 // Drawn in the app's own world (DESIGN.md): forest-green band, cream leaves, honey only for today.
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarClock, FileImage, FileText, ListChecks, LoaderCircle, MessageSquareText, Printer, Wallet } from 'lucide-react';
+import { ArrowLeft, BellRing, CalendarClock, FileImage, FileText, ListChecks, LoaderCircle, MessageSquareText, Printer, Wallet } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { MONTH_FULL, fromISO, num, thaiShort, todayISO } from '../lib/thai.js';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
@@ -80,6 +80,14 @@ export function buildReport(cases, date) {
   };
 }
 
+/** How far ahead of the due date a reminder went out, in words. */
+export function aheadText(ahead) {
+  if (ahead === null || ahead === undefined) return '—';
+  if (ahead > 0) return `ก่อนครบกำหนด ${ahead} วัน`;
+  if (ahead === 0) return 'วันครบกำหนด';
+  return `เลยกำหนด ${-ahead} วัน`;
+}
+
 /** A cream leaf with a looped heading and its small green line icon, as on every page of the app. */
 function Leaf({ icon: Icon, title, aside, children, className = '' }) {
   return (
@@ -119,6 +127,7 @@ export function ReportSheet({ data, date }) {
   const last = data.lastImport;
   const shop = last?.shop || 'สมุดงาน';
   const most = Math.max(1, ...r.results.map((x) => x.n));
+  const reminded = data.reminded || [];
 
   return (
     <div className="bg-page font-sans text-ink" style={{ width: WIDTH }}>
@@ -133,6 +142,11 @@ export function ReportSheet({ data, date }) {
           <div className="num font-stamp text-[34px] leading-tight font-bold">
             {r.rows.length} <span className="text-[19px] font-semibold">สัญญา</span>
           </div>
+          {reminded.length > 0 && (
+            <div className="mt-1 text-[15px] text-cover-mute">
+              ส่งข้อความเตือนใกล้ครบกำหนด <span className="num font-semibold text-cover-ink">{reminded.length}</span> ราย
+            </div>
+          )}
         </div>
       </header>
 
@@ -284,6 +298,49 @@ export function ReportSheet({ data, date }) {
         </div>
       )}
 
+      {reminded.length > 0 && (
+        <div className="px-8 pb-8">
+          <Leaf
+            icon={BellRing}
+            title={`ส่งข้อความเตือนลูกค้าที่ใกล้ครบกำหนดชำระ ${reminded.length} ราย`}
+            aside={<span className="text-[15px] text-mute">ระบบแจ้งเตือนอัตโนมัติขัดข้อง จึงส่งข้อความแจ้งเอง • เรียงตามวันครบกำหนด</span>}
+          >
+            <div className="overflow-hidden rounded-[12px] border border-seam">
+              <table className="w-full border-collapse text-[16px]">
+                <thead>
+                  <tr className="bg-cover text-left text-cover-ink">
+                    <th className="px-3.5 py-3 font-semibold">เลขสัญญา</th>
+                    <th className="px-3.5 py-3 font-semibold">ชื่อลูกค้า</th>
+                    <th className="px-3.5 py-3 font-semibold">รุ่นโทรศัพท์</th>
+                    <th className="px-3.5 py-3 font-semibold">สาขา</th>
+                    <th className="px-3.5 py-3 font-semibold">ครบกำหนดชำระ</th>
+                    <th className="px-3.5 py-3 font-semibold">เตือนล่วงหน้า</th>
+                    <th className="px-3.5 py-3 text-right font-semibold">ยอดที่ต้องชำระ</th>
+                    <th className="px-3.5 py-3 text-right font-semibold">เวลาที่ส่ง</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reminded.map((x) => (
+                    <tr key={x.id} className="border-t border-seam-soft bg-paper align-top">
+                      <td className="num px-3.5 py-2.5 font-semibold break-all">{x.contract_no}</td>
+                      <td className="px-3.5 py-2.5">{x.name}</td>
+                      <td className="px-3.5 py-2.5 text-[15px] text-mute">{x.model}</td>
+                      <td className="px-3.5 py-2.5 text-[15px]">{x.branch}</td>
+                      <td className="num px-3.5 py-2.5 whitespace-nowrap">{thaiShort(x.due_date)}</td>
+                      <td className={['px-3.5 py-2.5 font-semibold whitespace-nowrap', x.ahead > 0 ? 'text-ok' : x.ahead === 0 ? 'text-gold-deep' : 'text-danger'].join(' ')}>
+                        {aheadText(x.ahead)}
+                      </td>
+                      <td className="num px-3.5 py-2.5 text-right font-semibold">{baht(x.total ?? x.installment)}</td>
+                      <td className="num px-3.5 py-2.5 text-right text-mute">{String(x.notified_at).slice(11, 16)} น.</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Leaf>
+        </div>
+      )}
+
       <footer className="flex justify-between gap-6 border-t border-seam-page px-10 py-4 text-[14px] text-on-page-mute">
         <span>
           ที่มา: {last ? `${last.filename}${last.printed ? ` (พิมพ์จาก POS ${last.printed})` : ''}` : '—'} และโน้ตการติดตามในสมุดงาน
@@ -304,9 +361,9 @@ export default function DebtReportPage() {
 
   useEffect(() => {
     document.title = `รายงานติดตามลูกค้าผิดนัด ${date}`;
-    api
-      .debts()
-      .then(setData)
+    // the reminders sent that day come from the due-list PDF; the sheet still shows if they can't load
+    Promise.all([api.debts(), api.upcoming(date).catch(() => null)])
+      .then(([debts, due]) => setData({ ...debts, reminded: due?.reminded || [] }))
       .catch((e) => setError(e.message));
   }, [date]);
 
