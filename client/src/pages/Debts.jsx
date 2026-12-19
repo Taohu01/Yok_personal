@@ -32,8 +32,9 @@ import { Reveal, SkeletonLeaf } from '../components/motion.jsx';
 import { PageHeader, SearchBox, Segmented, Strip } from '../components/ui.jsx';
 import { ThaiDateInput } from '../components/ThaiDate.jsx';
 import { CHOICES } from '../lib/debtNotes.js';
+import DebtUpcoming from '../components/DebtUpcoming.jsx';
 
-const ACCEPT = '.xlsx,.xls,.csv';
+const ACCEPT = '.xlsx,.xls,.csv,.pdf';
 const GONE = '__gone';
 const RETURNED = 'รับเครื่องคืนแล้ว';
 const FLAG_LABEL = { settled: 'ชำระแล้ว', must_lock: 'ต้องล็อกเครื่อง', returned: RETURNED };
@@ -727,6 +728,9 @@ const SORTS = [
 export default function DebtsPage() {
   const { toast } = useStore();
   const [data, setData] = useState(null);
+  // ผิดนัด (the overdue register) · ใกล้ครบกำหนด (the POS PDF of installments due soon)
+  const [view, setView] = useState(() => (new URLSearchParams(window.location.search).get('view') === 'upcoming' ? 'upcoming' : 'overdue'));
+  const [due, setDue] = useState(null);
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const [status, setStatus] = useState('all');
@@ -750,11 +754,30 @@ export default function DebtsPage() {
     load();
   }, [load]);
 
+  const loadDue = useCallback(async () => {
+    try {
+      setDue(await api.upcoming());
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }, [toast]);
+  useEffect(() => {
+    loadDue();
+  }, [loadDue]);
+
   const upload = async (files) => {
+    const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name));
     const list = [...files].filter((f) => /\.(xlsx|xls|csv)$/i.test(f.name));
-    if (!list.length) return toast('เลือกไฟล์ Excel หรือ CSV ที่ส่งออกจากหน้า "ประวัติลูกค้าผิดนัด"', 'error');
+    if (!list.length && !pdfs.length) return toast('เลือกไฟล์ Excel / CSV จากหน้า "ประวัติลูกค้าผิดนัด" หรือ PDF "รายชื่อที่ต้องทวงค่างวด"', 'error');
     setBusy(true);
     try {
+      if (pdfs.length) {
+        const r = await api.importUpcoming(pdfs);
+        toast(`นำเข้ารายชื่อใกล้ครบกำหนด ${r.rows} ราย${r.skipped ? ` · ข้าม ${r.skipped} รายที่เลยกำหนดแล้ว` : ''}`, 'ok');
+        await loadDue();
+        setView('upcoming');
+      }
+      if (!list.length) return;
       const { results } = await api.importDebts(list);
       const sum = (k) => results.reduce((n, r) => n + r[k], 0);
       toast(`นำเข้าแล้ว ${sum('rows')} ราย · ใหม่ ${sum('added')} · อัปเดต ${sum('updated')}${sum('gone') ? ` · หลุดจากรายการ ${sum('gone')}` : ''}`, 'ok');
@@ -852,18 +875,34 @@ export default function DebtsPage() {
       }}
       className={drag ? 'rounded-[16px] outline-2 outline-offset-4 outline-cover outline-dashed' : ''}
     >
-      <PageHeader title="ติดตามทวงหนี้" sub="นำเข้าไฟล์ Excel / CSV จากหน้า &quot;ประวัติลูกค้าผิดนัด&quot; ใน POS แล้วจดโน้ตทุกครั้งที่คุยกับลูกค้า">
+      <PageHeader title="ติดตามทวงหนี้" sub="นำเข้าไฟล์ Excel / CSV จากหน้า &quot;ประวัติลูกค้าผิดนัด&quot; หรือ PDF &quot;รายชื่อที่ต้องทวงค่างวด&quot; จาก POS แล้วจดทุกครั้งที่คุยกับลูกค้า">
         <Link to="/debts/report" className="btn btn-outline" title="สรุปเฉพาะรายที่จดโน้ตแล้ว บันทึกเป็นรูปภาพหรือ PDF ได้">
           <FileChartColumn size={18} />
           รายงานสรุปการติดตาม
         </Link>
         <button type="button" className="btn btn-primary" onClick={() => input.current?.click()} disabled={busy}>
           {busy ? <LoaderCircle size={18} className="animate-spin" /> : <FileUp size={18} />}
-          นำเข้าไฟล์ Excel / CSV
+          นำเข้าไฟล์ Excel / CSV / PDF
         </button>
         <input ref={input} type="file" accept={ACCEPT} multiple className="sr-only" tabIndex={-1} onChange={(e) => (upload(e.target.files), (e.target.value = ''))} />
       </PageHeader>
 
+      <div className="mb-4">
+        <Segmented
+          label="รายการ"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'overdue', label: 'ผิดนัดชำระ', count: data ? data.cases.filter((d) => d.in_latest).length : undefined },
+            { value: 'upcoming', label: 'ใกล้ครบกำหนด', count: due ? due.rows.filter((r) => !r.notified_at).length || undefined : undefined },
+          ]}
+        />
+      </div>
+      {view === 'upcoming' ? (
+        <Reveal ready={due !== null} skeleton={<SkeletonLeaf rows={5} />}>
+          {due && <DebtUpcoming data={due} setData={setDue} onPick={() => input.current?.click()} />}
+        </Reveal>
+      ) : (
       <Reveal ready={data !== null} skeleton={<SkeletonLeaf rows={5} />}>
         {cases.length === 0 ? (
           <button
@@ -985,6 +1024,7 @@ export default function DebtsPage() {
           </>
         )}
       </Reveal>
+      )}
       {menu && cases.some((c) => c.id === menu.debt.id) && (
         <CardMenu
           key={`${menu.debt.id}-${menu.x}-${menu.y}`}

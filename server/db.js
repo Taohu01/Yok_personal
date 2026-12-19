@@ -345,5 +345,38 @@ if (!debtCols.includes('returned')) db.exec('ALTER TABLE debts ADD COLUMN return
 // ชำระแล้ว: also marked by hand (the customer paid; the POS file catches up later)
 if (!debtCols.includes('settled')) db.exec('ALTER TABLE debts ADD COLUMN settled INTEGER NOT NULL DEFAULT 0');
 
+// ใกล้ครบกำหนด: the contracts due soon from the POS list "รายชื่อที่ต้องทวงค่างวด" (PDF).
+// One row per contract and due date, so the next installment starts unsent again;
+// notified_at is when we messaged the customer, kept across imports.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS debt_upcoming (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    contract_no     TEXT    NOT NULL,
+    due_date        TEXT    NOT NULL,
+    installment_no  TEXT    NOT NULL DEFAULT '',
+    name            TEXT    NOT NULL DEFAULT '',
+    plan            TEXT    NOT NULL DEFAULT '',
+    model           TEXT    NOT NULL DEFAULT '',
+    branch          TEXT    NOT NULL DEFAULT '',
+    installment     REAL,
+    fine            REAL,
+    unlock_fee      REAL,
+    total           REAL,
+    note            TEXT    NOT NULL DEFAULT '',
+    in_latest       INTEGER NOT NULL DEFAULT 1,
+    notified_at     TEXT    NOT NULL DEFAULT '',
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    UNIQUE (contract_no, due_date)
+  );
+  CREATE TABLE IF NOT EXISTS debt_upcoming_imports (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    filename    TEXT    NOT NULL,
+    printed     TEXT    NOT NULL DEFAULT '',
+    rows        INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+`);
+
 /** Uploaded receipts and slips live here (data/ is not in git). */
 export const filesDir = process.env.YOK_FILES || join(dbPath === ':memory:' ? join(root, 'data') : dirname(dbPath), 'files');

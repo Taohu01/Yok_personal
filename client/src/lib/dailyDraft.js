@@ -60,10 +60,13 @@ export function draftFromDay(s) {
     out.push('สต๊อก');
     for (const i of s.stock.imports) out.push(`- นำเข้า ${i.title || i.filename} (${num(i.line_count)} รายการ)`);
   }
-  const debts = s.debts || { notes: [] };
-  if (debts.notes.length) {
+  const debts = { notes: [], reminded: [], ...s.debts };
+  if (debts.notes.length || debts.reminded.length) {
     gap();
     out.push('ติดตามทวงหนี้');
+  }
+  if (debts.reminded.length) out.push(`- ส่งข้อความเตือนลูกค้าที่ใกล้ครบกำหนดชำระ ${num(debts.reminded.length)} ราย`);
+  if (debts.notes.length) {
     // one line per customer: what was said last that day
     const byCase = new Map();
     for (const n of debts.notes) byCase.set(n.contract_no, n);

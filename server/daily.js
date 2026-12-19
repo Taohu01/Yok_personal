@@ -58,6 +58,10 @@ export function daySummary(date) {
        WHERE n.note_date = ? ORDER BY n.id`,
     )
     .all(date);
+  // ใกล้ครบกำหนด: customers messaged that day before their installment fell due
+  const reminded = db
+    .prepare("SELECT name, contract_no, due_date FROM debt_upcoming WHERE substr(notified_at, 1, 10) = ? ORDER BY notified_at")
+    .all(date);
 
   return {
     date,
@@ -88,7 +92,7 @@ export function daySummary(date) {
       })),
     },
     stock: { imports },
-    debts: { notes: debtNotes },
+    debts: { notes: debtNotes, reminded },
   };
 }
 

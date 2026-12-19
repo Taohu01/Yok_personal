@@ -46,6 +46,14 @@ export const api = {
     return request('/api/debts/import', { method: 'POST', body: fd });
   },
   deleteDebt: (id) => request(`/api/debts/${id}`, { method: 'DELETE' }),
+  // ใกล้ครบกำหนด (PDF "รายชื่อที่ต้องทวงค่างวด")
+  upcoming: () => request('/api/debts/upcoming'),
+  importUpcoming: (files) => {
+    const fd = new FormData();
+    for (const f of [].concat(files)) fd.append('files', f);
+    return request('/api/debts/upcoming/import', { method: 'POST', body: fd });
+  },
+  setUpcomingNotified: (id, on) => request(`/api/debts/upcoming/${id}`, { method: 'PATCH', body: JSON.stringify({ notified: on }) }),
   setDebtFlag: (id, flag, on) => request(`/api/debts/${id}`, { method: 'PATCH', body: JSON.stringify({ [flag]: on }) }),
   addDebtNote: (id, note) => request(`/api/debts/${id}/notes`, { method: 'POST', body: JSON.stringify(note) }),
   updateDebtNote: (id, note) => request(`/api/debt-notes/${id}`, { method: 'PATCH', body: JSON.stringify(note) }),
